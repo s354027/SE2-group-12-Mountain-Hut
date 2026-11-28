@@ -18,6 +18,7 @@ export default function Layout() {
         <nav aria-label="Main navigation" className="main-nav">
           <NavLink to="/" end>Home</NavLink>
           {!isStaff && <NavLink to="/search">Availability</NavLink>}
+          {!isStaff && <NavLink to="/meals">Meals</NavLink>}
           {isHiker && <NavLink to="/bookings">Bookings</NavLink>}
           {isStaff && <NavLink to="/staff/slots">Manage slots</NavLink>}
           {isEmployee && <NavLink to="/staff/bookings/new">Staff booking</NavLink>}

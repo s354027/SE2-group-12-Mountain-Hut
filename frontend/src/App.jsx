@@ -6,6 +6,7 @@ import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import StaffRegister from "./pages/StaffRegister.jsx";
 import Search from "./pages/Search.jsx";
+import Meals from "./pages/Meals.jsx";
 import Booking from "./pages/Booking.jsx";
 import StaffSlots from "./pages/StaffSlots.jsx";
 import StaffBooking from "./pages/StaffBooking.jsx";
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/search" element={<Search />} />
+        <Route path="/meals" element={<Meals />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
 
