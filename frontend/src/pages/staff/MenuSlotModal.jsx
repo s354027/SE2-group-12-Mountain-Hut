@@ -77,8 +77,8 @@ export default function MenuSlotModal({ slot, onClose, onSlotStarted }) {
   }
 
   useEffect(() => {
-    loadMenus();
-    if (!started) loadHistory();
+    void loadMenus();
+    if (!started) void loadHistory();
     closeRef.current?.focus();
   }, [slot.id]);
 
