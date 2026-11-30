@@ -96,16 +96,19 @@ async function login(email) {
   return browser;
 }
 
-async function createSourceWeekSlot(overrides = {}) {
+function createSlotOn(date, overrides = {}) {
   return models.Slot.create({
-    date: SOURCE_WEEK,
+    date,
     startTime: '12:00',
     duration: 60,
     meal: 'LUNCH',
     totalCapacity: 10,
-    status: 'OPEN',
     ...overrides
   });
+}
+
+function createSourceWeekSlot(overrides = {}) {
+  return createSlotOn(SOURCE_WEEK, { status: 'OPEN', ...overrides });
 }
 
 function copyBody(targetWeekStarts, sourceWeekStart = SOURCE_WEEK) {
@@ -205,9 +208,7 @@ describe('POST /api/slots/copy-week - tables', () => {
 describe('POST /api/slots/copy-week - existing bookings on the target week', () => {
   it('deletes (not archives) a target slot that has no bookings at all', async () => {
     await createSourceWeekSlot();
-    const emptyTargetSlot = await models.Slot.create({
-      date: TARGET_WEEK, startTime: '12:00', duration: 60, meal: 'LUNCH', totalCapacity: 10
-    });
+    const emptyTargetSlot = await createSlotOn(TARGET_WEEK);
 
     const response = await employee('POST', '/api/slots/copy-week', copyBody([TARGET_WEEK]));
 
@@ -221,9 +222,7 @@ describe('POST /api/slots/copy-week - existing bookings on the target week', () 
 
   it('archives a target slot that only has a cancelled booking, and still replaces it', async () => {
     await createSourceWeekSlot();
-    const existingTargetSlot = await models.Slot.create({
-      date: TARGET_WEEK, startTime: '12:00', duration: 60, meal: 'LUNCH', totalCapacity: 10
-    });
+    const existingTargetSlot = await createSlotOn(TARGET_WEEK);
     const cancelledBooking = await models.Booking.create({
       hikerId: hikerUser.id, slotId: existingTargetSlot.id, numberOfPeople: 2, status: 'CANCELLED'
     });
@@ -246,9 +245,7 @@ describe('POST /api/slots/copy-week - existing bookings on the target week', () 
 
   it('rejects the whole request when a target week has an active booking, and changes nothing', async () => {
     await createSourceWeekSlot();
-    const bookedSlot = await models.Slot.create({
-      date: TARGET_WEEK, startTime: '12:00', duration: 60, meal: 'LUNCH', totalCapacity: 10
-    });
+    const bookedSlot = await createSlotOn(TARGET_WEEK);
     await models.Booking.create({ hikerId: hikerUser.id, slotId: bookedSlot.id, numberOfPeople: 2, status: 'CONFIRMED' });
 
     const response = await employee('POST', '/api/slots/copy-week', copyBody([TARGET_WEEK]));
@@ -265,9 +262,7 @@ describe('POST /api/slots/copy-week - existing bookings on the target week', () 
 describe('POST /api/slots/copy-week - rollback (all or nothing)', () => {
   it('leaves every target week untouched when any one of them cannot be replaced', async () => {
     await createSourceWeekSlot();
-    const bookedSlot = await models.Slot.create({
-      date: OTHER_TARGET_WEEK, startTime: '12:00', duration: 60, meal: 'LUNCH', totalCapacity: 10
-    });
+    const bookedSlot = await createSlotOn(OTHER_TARGET_WEEK);
     await models.Booking.create({ hikerId: hikerUser.id, slotId: bookedSlot.id, numberOfPeople: 2, status: 'PENDING' });
 
     const response = await employee('POST', '/api/slots/copy-week', copyBody([TARGET_WEEK, OTHER_TARGET_WEEK]));
