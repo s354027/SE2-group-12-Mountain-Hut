@@ -11,6 +11,7 @@ import {
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
 
 const tmpDir = mkdtempSync(join(tmpdir(), 'mh-slot-overlap-'));
 process.env.DB_PATH = join(tmpDir, 'test.sqlite');
@@ -70,42 +71,8 @@ afterAll(async () => {
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
-// Keep the session cookie between requests, just like a browser.
-function createBrowser() {
-  let cookie = '';
-
-  return async function request(method, path, body) {
-    const response = await fetch(`${baseUrl}${path}`, {
-      method,
-      headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-        ...(cookie ? { Cookie: cookie } : {})
-      },
-      body: body ? JSON.stringify(body) : undefined
-    });
-
-    const setCookies = response.headers.getSetCookie();
-    if (setCookies.length) {
-      cookie = setCookies.map((value) => value.split(';')[0]).join('; ');
-    }
-
-    const responseText = await response.text();
-    let data = null;
-    try {
-      data = responseText ? JSON.parse(responseText) : null;
-    } catch {
-      // Keep non-JSON responses as null.
-    }
-
-    return { status: response.status, data };
-  };
-}
-
 async function login(email) {
-  const browser = createBrowser();
-  const response = await browser('POST', '/api/auth/login', { email, password: PASSWORD });
-  expect(response.status).toBe(200);
-  return browser;
+  return loginWithPassword(baseUrl, email, PASSWORD);
 }
 
 function slotBody(startTime, duration, overrides = {}) {
@@ -289,7 +256,7 @@ describe('PUT /api/slots/:id - overlapping-slot validation', () => {
 
 describe('Slot overlap validation - access control', () => {
   it('requires authentication before validating', async () => {
-    const response = await createBrowser()('POST', '/api/slots', slotBody('12:00', 60));
+    const response = await createApiBrowser(baseUrl)('POST', '/api/slots', slotBody('12:00', 60));
 
     expect(response.status).toBe(401);
     expect(await models.Slot.count()).toBe(0);
