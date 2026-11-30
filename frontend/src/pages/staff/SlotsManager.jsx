@@ -37,7 +37,7 @@ function validate(form) {
 const selectStyle = { width: '100%', padding: '10px 12px', border: '1px solid #d3d9df', borderRadius: 6, fontSize: '1rem', background: '#fff' };
 
 function readableDate(date) {
-  return date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-GB', { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
 

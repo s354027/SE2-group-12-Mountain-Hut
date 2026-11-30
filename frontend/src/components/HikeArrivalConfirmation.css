@@ -1,0 +1,92 @@
+.btn.hike-arrival-button,
+.hike-arrival-dialog .btn-primary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 16px;
+  border: 1px solid var(--alpine-forest, #244c3d);
+  border-radius: 8px;
+  background-color: var(--alpine-forest, #244c3d);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.btn.hike-arrival-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-end;
+}
+
+.btn.hike-arrival-button:hover:not(:disabled),
+.btn.hike-arrival-button:active:not(:disabled),
+.hike-arrival-dialog .btn-primary:hover:not(:disabled),
+.hike-arrival-dialog .btn-primary:active:not(:disabled) {
+  background-color: var(--alpine-deep, #18382d);
+  border-color: var(--alpine-deep, #18382d);
+  color: #fff;
+}
+
+.hike-arrival-dialog .btn-secondary {
+  padding: 10px 16px;
+  border: 1px solid #9aa79f;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--alpine-forest, #244c3d);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.hike-arrival-dialog .btn-secondary:hover:not(:disabled) {
+  background-color: #e8eee8;
+  border-color: var(--alpine-forest, #244c3d);
+  color: var(--alpine-deep, #18382d);
+}
+
+.btn.hike-arrival-button:focus-visible,
+.hike-arrival-dialog .btn:focus-visible {
+  outline: 2px solid var(--alpine-forest, #244c3d);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.hike-arrival-dialog .btn-primary:disabled {
+  background-color: var(--alpine-forest, #244c3d);
+  border-color: var(--alpine-forest, #244c3d);
+  color: #fff;
+  opacity: 0.6;
+}
+
+.hike-arrival-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  padding: 26px;
+  border: 1px solid var(--alpine-line, #dfe6e1);
+  border-radius: 16px;
+  background: #fffefa;
+  color: var(--alpine-ink, #26332e);
+  box-shadow: 0 16px 48px rgba(24, 56, 45, 0.18);
+}
+
+.hike-arrival-dialog::backdrop {
+  background: rgba(24, 39, 31, 0.48);
+}
+
+.hike-arrival-dialog h2 {
+  margin: 0 0 14px;
+  font-size: 1.3rem;
+  color: var(--alpine-deep, #244c3d);
+}
+
+.hike-arrival-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.hike-arrival-dialog-actions .btn {
+  width: auto;
+}

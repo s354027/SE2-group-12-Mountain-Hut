@@ -8,7 +8,7 @@ import { addDays, dateKey, parseDateKey, startOfWeek } from './weekDates.js';
 const TARGET_WEEKS_SHOWN = 12;
 
 function shortDate(date) {
-  return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 export function weekLabel(mondayKey) {
