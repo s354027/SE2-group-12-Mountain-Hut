@@ -443,5 +443,28 @@ describe("Hike Controller", () => {
       expect(res.status).toHaveBeenCalledWith(500);
       expect(res.json).toHaveBeenCalledWith({ error: "Failed to close hike" });
     });
+  
+    it.each(["0", "-1", "1.5", "9007199254740992"])(
+        "rejects invalid hike id %s",
+        async (id) => {
+            const req = mockReq({
+                params: { id },
+                sessionUserId: 7
+            });
+
+            const res = mockRes();
+
+            await closeHike(req, res);
+
+            expect(res.status).toHaveBeenCalledWith(400);
+
+            expect(res.json).toHaveBeenCalledWith({
+                error: "Invalid hike id"
+            });
+
+            expect(update).not.toHaveBeenCalled();
+            expect(findByPk).not.toHaveBeenCalled();
+        }
+    );
   });
 });
