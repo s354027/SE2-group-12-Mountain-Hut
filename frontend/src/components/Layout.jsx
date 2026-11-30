@@ -21,6 +21,7 @@ export default function Layout() {
           {!isStaff && <NavLink to="/meals">Meals</NavLink>}
           {isHiker && <NavLink to="/bookings">Bookings</NavLink>}
           {isStaff && <NavLink to="/staff/slots">Manage slots</NavLink>}
+          {isStaff && <NavLink to="/staff/menus">Menus</NavLink>}
           {isEmployee && <NavLink to="/staff/bookings/new">Staff booking</NavLink>}
           {isWarden && <NavLink to="/admin/staff/new">New staff</NavLink>}
           {isStaff && <NavLink to="/staff/hikes/active">Active hikes</NavLink>}

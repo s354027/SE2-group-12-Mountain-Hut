@@ -10,6 +10,7 @@ import Meals from "./pages/Meals.jsx";
 import Booking from "./pages/Booking.jsx";
 import StaffSlots from "./pages/StaffSlots.jsx";
 import StaffBooking from "./pages/StaffBooking.jsx";
+import StaffMenus from "./pages/StaffMenus.jsx";
 import NotFound from "./pages/NotFound.jsx";
 import BookingsPage from "./pages/hiker/BookingsPage.jsx";
 import ChangePassword from "./pages/ChangePassword.jsx";
@@ -45,6 +46,7 @@ export default function App() {
         {/* hut staff only */}
         <Route element={<ProtectedRoute roles={["EMPLOYEE", "WARDEN"]} />}>
           <Route path="/staff/slots" element={<StaffSlots />} />
+          <Route path="/staff/menus" element={<StaffMenus />} />
           <Route path="/staff/bookings/new" element={<StaffBooking />} />
           <Route path="/staff/hikes/active" element={<ActiveHikes />} />
         </Route>
