@@ -21,9 +21,11 @@ const mockReq = ({ body = undefined, params = {}, sessionUserId = 1 } = {}) => (
   session: { user: { id: sessionUserId } },
 });
 
+const mockUserModel = {};
+
 const { getActiveHikes, createHike, getMyHikes, closeHike } = createHikeController({
   Hike: { findAll, create, findByPk, update },
-  User: {},
+  User: mockUserModel,
 });
 
 function futureDate(hoursFromNow) {
@@ -76,6 +78,8 @@ describe("Hike Controller", () => {
           attributes: ["id", "firstName", "lastName", "phone", "email", "emergencyContact"],
         }),
       ]);
+
+      expect(call.include[0].model).toBe(mockUserModel);
     });
 
     it("returns 500 when the query fails", async () => {
@@ -88,6 +92,20 @@ describe("Hike Controller", () => {
       expect(res.status).toHaveBeenCalledWith(500);
       expect(res.json).toHaveBeenCalledWith({ error: "Failed to retrieve active hikes" });
     });
+
+    it("returns an empty array when there are no active hikes", async () => {
+      findAll.mockResolvedValue([]);
+
+      const req = mockReq();
+      const res = mockRes();
+
+      await getActiveHikes(req, res);
+
+      expect(findAll).toHaveBeenCalledTimes(1);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith([]);
+   }); 
   });
 
   describe("createHike", () => {
