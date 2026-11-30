@@ -21,7 +21,7 @@ export function formatTimeRange(startTime, duration) {
 }
 
 export function readableDate(date) {
-  return date.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-GB', { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
 // 'YYYY-MM-DD' → readable local date (noon avoids timezone shifts).

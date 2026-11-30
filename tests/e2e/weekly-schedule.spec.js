@@ -86,7 +86,7 @@ async function weekLabel(page, week) {
     const monday = new Date(`${key}T12:00:00`);
     const sunday = new Date(monday);
     sunday.setDate(sunday.getDate() + 6);
-    const short = date => date.toLocaleDateString(undefined, {
+    const short = date => date.toLocaleDateString('en-GB', {
       weekday: 'short', day: 'numeric', month: 'short',
     });
     return `${short(monday)} – ${short(sunday)} ${sunday.getFullYear()}`;
@@ -158,7 +158,7 @@ async function showCalendarWeek(page, week) {
 
 async function expectCalendarSlot(page, slot, date) {
   const dayLabel = await page.evaluate(key =>
-    new Date(`${key}T12:00:00`).toLocaleDateString(undefined, {
+    new Date(`${key}T12:00:00`).toLocaleDateString('en-GB', {
       weekday: 'long', month: 'short', day: 'numeric',
     }), date);
   const row = page.getByRole('region', { name: dayLabel, exact: true })

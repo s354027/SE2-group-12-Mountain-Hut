@@ -22,7 +22,7 @@ function formatDateTime(value) {
   const timestamp = toTimestamp(value);
   if (!Number.isFinite(timestamp)) return "Invalid date and time";
 
-  return new Date(timestamp).toLocaleString(undefined, {
+  return new Date(timestamp).toLocaleString('en-GB', {
     dateStyle: "medium",
     timeStyle: "short",
   });
