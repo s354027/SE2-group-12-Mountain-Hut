@@ -1,7 +1,15 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+// Avoid a real SMTP connection: notifyBookingModified is awaited by the
+// controller before it responds, so without this the request hangs until
+// nodemailer's own timeout, well past the test's timeout.
+vi.mock('../../src/services/emailService.js', () => ({
+  sendBookingModification: vi.fn().mockResolvedValue(true),
+  verifyTransporter: vi.fn()
+}));
 
 const tempDir = mkdtempSync(join(tmpdir(), 'mh-booking-modification-'));
 process.env.DB_PATH = join(tempDir, 'test.sqlite');
