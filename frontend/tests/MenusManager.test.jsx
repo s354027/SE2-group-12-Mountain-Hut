@@ -248,7 +248,10 @@ test('reuses a previous menu by copying its text and price into the form', async
 
 test('a slot that has started is read-only', async () => {
   const fetchMock = stubFetch();
-  const dialog = await openSlot(PAST_BUTTON, 'Old **dinner** menu');
+  const dialog = await openSlot(
+    PAST_BUTTON,
+    (_, element) => element.tagName === 'P' && element.textContent === 'Old dinner menu',
+  );
 
   expect(within(dialog).getByText(/its menus can no longer be changed/)).toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
