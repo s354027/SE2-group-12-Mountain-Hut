@@ -1,0 +1,141 @@
+/* MH-101 — shared editor and safe renderer, scoped to the menu components. */
+.menu-editor {
+  min-width: 0;
+}
+
+.menu-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--alpine-line, #d3d9df);
+  border-radius: 8px;
+  background: #f4f6f1;
+  margin-bottom: 8px;
+}
+
+.menu-editor-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--alpine-line, #d3d9df);
+  border-radius: 7px;
+  background: #fffefa;
+  color: var(--alpine-forest, #244c3d);
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.menu-editor-tool i {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.menu-editor-tool:hover:not(:disabled),
+.menu-editor-tool[aria-pressed='true'] {
+  background: #e8eee8;
+  border-color: var(--alpine-forest, #244c3d);
+}
+
+.menu-editor-tool:focus-visible {
+  outline: 3px solid var(--alpine-clay, #ba8566);
+  outline-offset: 2px;
+}
+
+.menu-editor-tool:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+.menu-editor-preview-toggle {
+  margin-left: auto;
+}
+
+.menu-editor .menu-editor-textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d3d9df;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--alpine-ink, #1f2933);
+  font: inherit;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.menu-editor .menu-editor-textarea:focus {
+  border-color: var(--alpine-forest, #244c3d);
+  box-shadow: 0 0 0 3px rgba(36, 76, 61, .15);
+  outline: none;
+}
+
+.menu-editor .menu-editor-textarea:disabled {
+  background: #f4f6f1;
+  cursor: not-allowed;
+}
+
+.menu-editor-preview {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--alpine-line, #d3d9df);
+  border-left: 3px solid var(--alpine-forest, #244c3d);
+  border-radius: 8px;
+  background: #fffefa;
+}
+
+.menu-editor-preview-heading {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--alpine-forest, #244c3d);
+  font-weight: 700;
+  font-size: .85rem;
+}
+
+.menu-editor-preview-empty {
+  margin: 0;
+  color: var(--alpine-muted, #65756a);
+  font-style: italic;
+}
+
+.menu-content {
+  color: inherit;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.menu-content p,
+.menu-content > ul {
+  margin: 0 0 .65rem;
+}
+
+.menu-content > :last-child {
+  margin-bottom: 0;
+}
+
+.menu-content p,
+.menu-content li {
+  white-space: pre-wrap;
+}
+
+.menu-content ul {
+  padding-left: 1.4rem;
+  list-style: disc outside;
+}
+
+.menu-content li > ul {
+  margin: .15rem 0;
+  list-style-type: circle;
+}
+
+.menu-content li li > ul {
+  list-style-type: square;
+}

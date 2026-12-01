@@ -1,11 +1,21 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
+import MenuContent from '../components/menu/MenuContent.jsx';
 import './Meals.css';
 
+function localDateKey(day) {
+  return [String(day.getFullYear()).padStart(4, '0'), String(day.getMonth() + 1).padStart(2, '0'),
+    String(day.getDate()).padStart(2, '0')].join('-');
+}
+
 function todayLocal() {
-  const now = new Date();
-  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'),
-    String(now.getDate()).padStart(2, '0')].join('-');
+  return localDateKey(new Date());
+}
+
+function shiftDate(date, offset) {
+  const day = new Date(`${date || todayLocal()}T12:00:00`);
+  day.setDate(day.getDate() + offset);
+  return localDateKey(day);
 }
 
 function formatDate(date) {
@@ -31,10 +41,15 @@ function MealCard({ slot }) {
   return (
     <article className="meals-card">
       <header className="meals-card-header">
-        <h3><i className={`bi ${slot.meal === 'LUNCH' ? 'bi-sun' : 'bi-moon-stars'}`} aria-hidden="true" />{meal}</h3>
-        <div className="meals-time">
-          <i className="bi bi-clock" aria-hidden="true" />
-          <span>{formatMealTime(slot.startTime, slot.duration)}</span>
+        <span className={`meals-meal-icon meals-meal-icon--${slot.meal.toLowerCase()}`} aria-hidden="true">
+          <i className={`bi ${slot.meal === 'LUNCH' ? 'bi-sun' : 'bi-moon-stars'}`} />
+        </span>
+        <div className="meals-card-info">
+          <h3>{meal}</h3>
+          <div className="meals-time">
+            <i className="bi bi-clock" aria-hidden="true" />
+            <span>{formatMealTime(slot.startTime, slot.duration)}</span>
+          </div>
         </div>
       </header>
       {slot.menus.length === 0 ? (
@@ -54,7 +69,9 @@ function MealCard({ slot }) {
                   <span className="meals-muted meals-price-note">Price not specified</span>
                 )}
               </div>
-              <p className="meals-description">{menu.description}</p>
+              <div className="meals-description">
+                <MenuContent text={menu.description} />
+              </div>
             </li>
           ))}
         </ul>
@@ -94,6 +111,7 @@ export default function Meals() {
   }, [date]);
 
   function changeDate(value) {
+    if (value === date) return;
     setDate(value);
     setSlots([]);
     setError('');
@@ -103,19 +121,33 @@ export default function Meals() {
   return (
     <div className="meals-page">
       <header className="meals-intro">
-        <span className="meals-eyebrow">AT THE HUT TABLE</span>
-        <h1>Meals at Mountain Hut</h1>
+        <span className="meals-eyebrow">MEAL SERVICE</span>
+        <h1>Meals</h1>
         <p>Discover our menus and serving times before planning your visit.</p>
       </header>
-      <section className="meals-date-panel" aria-label="Choose a day">
-        <div className="meals-date-field">
-          <label htmlFor="meals-date">Select a date</label>
-          <input id="meals-date" type="date" value={date}
-            onChange={(event) => changeDate(event.target.value)} />
-        </div>
-      </section>
       <section className="meals-results" aria-labelledby="meals-results-title" aria-busy={Boolean(date && loading)}>
-        <h2 id="meals-results-title">{date ? formatDate(date) : 'Meal details'}</h2>
+        <div className="meals-toolbar">
+          <h2 id="meals-results-title">
+            <i className="bi bi-calendar-week" aria-hidden="true" />
+            {date ? formatDate(date) : 'Meal details'}
+          </h2>
+          <div className="meals-day-nav" role="group" aria-label="Day navigation">
+            <button type="button" className="meals-pill meals-arrow"
+              onClick={() => changeDate(shiftDate(date, -1))} aria-label="Previous day">
+              <i className="bi bi-chevron-left" aria-hidden="true" />
+            </button>
+            <button type="button" className="meals-pill" aria-pressed={date === todayLocal()}
+              onClick={() => changeDate(todayLocal())}>
+              Today
+            </button>
+            <button type="button" className="meals-pill meals-arrow"
+              onClick={() => changeDate(shiftDate(date, 1))} aria-label="Next day">
+              <i className="bi bi-chevron-right" aria-hidden="true" />
+            </button>
+            <input id="meals-date" className="meals-date-input" type="date" value={date}
+              aria-label="Select a date" onChange={(event) => changeDate(event.target.value)} />
+          </div>
+        </div>
         {!date ? (
           <p className="meals-state" role="status">Select a date to see the meals served at the hut.</p>
         ) : loading ? (
