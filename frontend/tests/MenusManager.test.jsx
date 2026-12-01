@@ -49,6 +49,17 @@ function stubFetch(overrides = {}) {
   return fetchMock;
 }
 
+// The menu editor is an editable area: typing is simulated by setting its HTML.
+function menuEditor(dialog) {
+  return within(dialog).getByRole('textbox', { name: 'Menu' });
+}
+
+function typeMenu(dialog, html) {
+  const editor = menuEditor(dialog);
+  editor.innerHTML = html;
+  fireEvent.input(editor);
+}
+
 function callsTo(fetchMock, method, url) {
   return fetchMock.mock.calls.filter(([u, o = {}]) => u === url && (o.method || 'GET') === method);
 }
@@ -117,7 +128,7 @@ test('creates a menu with the agreed request body', async () => {
   });
   const dialog = await openSlot(FUTURE_BUTTON, 'Polenta and stew');
 
-  fireEvent.change(within(dialog).getByLabelText('Menu'), { target: { value: '- **Soup**\n  - vegan' } });
+  typeMenu(dialog, '<ul><li><b>Soup</b><ul><li>vegan</li></ul></li></ul>');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add menu' }));
 
   await within(dialog).findByText('Menu saved.');
@@ -130,7 +141,7 @@ test('does not send an empty menu', async () => {
   const fetchMock = stubFetch();
   const dialog = await openSlot(FUTURE_BUTTON, 'Polenta and stew');
 
-  fireEvent.change(within(dialog).getByLabelText('Menu'), { target: { value: '   ' } });
+  typeMenu(dialog, '&nbsp; ');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add menu' }));
 
   expect(await within(dialog).findByText('Menu description is required.')).toBeInTheDocument();
@@ -141,7 +152,7 @@ test('rejects a negative price', async () => {
   const fetchMock = stubFetch();
   const dialog = await openSlot(FUTURE_BUTTON, 'Polenta and stew');
 
-  fireEvent.change(within(dialog).getByLabelText('Menu'), { target: { value: 'Soup' } });
+  typeMenu(dialog, 'Soup');
   fireEvent.change(within(dialog).getByLabelText('Price (€, optional)'), { target: { value: '-2' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add menu' }));
 
@@ -156,10 +167,10 @@ test('edits an existing menu', async () => {
   const dialog = await openSlot(FUTURE_BUTTON, 'Polenta and stew');
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Edit' }));
-  expect(within(dialog).getByLabelText('Menu')).toHaveValue('Polenta and stew');
+  expect(menuEditor(dialog)).toHaveTextContent('Polenta and stew');
   expect(within(dialog).getByLabelText('Price (€, optional)')).toHaveValue(18.5);
 
-  fireEvent.change(within(dialog).getByLabelText('Menu'), { target: { value: 'Polenta' } });
+  typeMenu(dialog, 'Polenta');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
   await within(dialog).findByText('Menu saved.');
@@ -230,13 +241,15 @@ test('reuses a previous menu by copying its text and price into the form', async
 
   const select = within(dialog).getByLabelText('Reuse a previous menu');
   await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(3));
+  // Oldest slot first, even though the API returns the newest first.
+  expect(within(select).getAllByRole('option').slice(1).map((option) => option.value)).toEqual(['13', '12']);
   fireEvent.change(select, { target: { value: '13' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Use this menu' }));
 
-  expect(within(dialog).getByLabelText('Menu')).toHaveValue('Gnocchi with butter');
+  expect(menuEditor(dialog)).toHaveTextContent('Gnocchi with butter');
   expect(within(dialog).getByLabelText('Price (€, optional)')).toHaveValue(12);
 
-  fireEvent.change(within(dialog).getByLabelText('Menu'), { target: { value: 'Gnocchi with sage' } });
+  typeMenu(dialog, 'Gnocchi with sage');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add menu' }));
 
   await within(dialog).findByText('Menu saved.');
@@ -256,7 +269,7 @@ test('a slot that has started is read-only', async () => {
   expect(within(dialog).getByText(/its menus can no longer be changed/)).toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   expect(within(dialog).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
-  expect(within(dialog).queryByLabelText('Menu')).not.toBeInTheDocument();
+  expect(within(dialog).queryByRole('textbox', { name: 'Menu' })).not.toBeInTheDocument();
   expect(callsTo(fetchMock, 'GET', '/api/menus/history')).toHaveLength(0);
 });
 
@@ -266,7 +279,7 @@ test('shows the backend error when the slot has already started', async () => {
   });
   const dialog = await openSlot(FUTURE_BUTTON, 'Polenta and stew');
 
-  fireEvent.change(within(dialog).getByLabelText('Menu'), { target: { value: 'Soup' } });
+  typeMenu(dialog, 'Soup');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add menu' }));
 
   expect(await within(dialog).findByText('Slot has already started')).toBeInTheDocument();

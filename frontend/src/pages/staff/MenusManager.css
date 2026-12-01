@@ -274,20 +274,9 @@
 }
 
 .menus-form { display: grid; gap: 16px; }
-.menus-field label { display: block; margin-bottom: 6px; font-weight: 700; color: var(--alpine-deep); }
+.menus-field label,
+.menus-field-label { display: block; margin-bottom: 6px; font-weight: 700; color: var(--alpine-deep); }
 .menus-price-field { max-width: 240px; }
-/* Basic look for the editor textarea until the full MenuEditor is ready. */
-.menus-slot-modal .menu-editor-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px 12px;
-  border: 1px solid #d3d9df;
-  border-radius: 8px;
-  background: #fff;
-  font: inherit;
-  resize: vertical;
-}
-.menus-slot-modal .menu-editor-textarea:focus,
 .menus-slot-modal .form-control:focus,
 .menus-slot-modal .form-select:focus {
   border-color: var(--alpine-forest);

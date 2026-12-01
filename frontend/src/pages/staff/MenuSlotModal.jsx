@@ -17,6 +17,15 @@ function preview(text, length = 40) {
   return singleLine.length > length ? `${singleLine.slice(0, length)}…` : singleLine;
 }
 
+// Previous menus from the oldest to the most recent slot (the API returns them newest first).
+// Menus without a slot go last.
+function sortHistory(menus) {
+  return [...menus].sort((a, b) =>
+    String(a.slot?.date ?? '9999').localeCompare(String(b.slot?.date ?? '9999'))
+    || String(a.slot?.startTime ?? '').localeCompare(String(b.slot?.startTime ?? ''))
+    || a.id - b.id);
+}
+
 function priceToInput(price) {
   return price === null || price === undefined ? '' : String(Number(price));
 }
@@ -69,7 +78,7 @@ export default function MenuSlotModal({ slot, onClose, onSlotStarted }) {
   async function loadHistory() {
     setHistoryError('');
     try {
-      setHistory(await api.get('/menus/history'));
+      setHistory(sortHistory(await api.get('/menus/history')));
     } catch (err) {
       setHistory([]);
       setHistoryError(err.message || 'Could not load previous menus.');
@@ -302,9 +311,11 @@ export default function MenuSlotModal({ slot, onClose, onSlotStarted }) {
 
                   <form id="menu-form" onSubmit={handleSubmit} noValidate className="menus-form">
                     <div className="menus-field">
-                      <label htmlFor="menu-description">Menu</label>
+                      {/* The editor is an editable <div>, linked to its label with aria-labelledby. */}
+                      <span id="menu-description-label" className="menus-field-label">Menu</span>
                       <MenuEditor
                         id="menu-description"
+                        labelledBy="menu-description-label"
                         value={form.description}
                         onChange={(description) => setForm((current) => ({ ...current, description }))}
                         disabled={saving}
