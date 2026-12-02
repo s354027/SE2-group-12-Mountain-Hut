@@ -48,17 +48,34 @@ export default function HikeArrivalConfirmation({ hike, onHikeUpdated }) {
           if (confirming) event.preventDefault();
         }}
       >
-        <h2 id={`hike-arrival-title-${hike.id}`}>Confirm safe arrival</h2>
-        <p id={`hike-arrival-description-${hike.id}`}>
-          Have you safely returned from your hike to <strong>{hike.destination}</strong>?
-          Confirming will mark this hike as returned.
+        <header className="hike-arrival-dialog-header">
+          <span className="hike-arrival-dialog-icon" aria-hidden="true">
+            <i className="bi bi-check-circle" />
+          </span>
+          <div>
+            <span className="hike-arrival-eyebrow">HIKING ACTIVITIES</span>
+            <h2 id={`hike-arrival-title-${hike.id}`}>Confirm safe arrival</h2>
+          </div>
+        </header>
+        <p id={`hike-arrival-description-${hike.id}`} className="hike-arrival-description">
+          Have you safely returned from this hike? Confirming will mark your hike as returned.
         </p>
+        <div className="hike-arrival-summary">
+          <span className="hike-arrival-summary-icon" aria-hidden="true">
+            <i className="bi bi-geo-alt" />
+          </span>
+          <div>
+            <span className="hike-arrival-summary-label">Destination</span>
+            <strong>{hike.destination}</strong>
+          </div>
+        </div>
         {error && <p className="form-error" role="alert">{error}</p>}
         <div className="hike-arrival-dialog-actions">
           <button type="button" className="btn btn-secondary" autoFocus disabled={confirming} onClick={() => dialogRef.current.close()}>
             Cancel
           </button>
           <button type="button" className="btn btn-primary" disabled={confirming} onClick={confirmArrival}>
+            <i className="bi bi-check-circle" aria-hidden="true" />
             {confirming ? "Confirming..." : "Confirm arrival"}
           </button>
         </div>
