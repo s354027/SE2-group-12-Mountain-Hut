@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { createHikeController } from "../../src/controllers/hikeController.js";
 
-const { findAll, create, findByPk, update } = vi.hoisted(() => ({
+const { findAll, findOne, create, findByPk, update, transaction } = vi.hoisted(() => ({
   findAll: vi.fn(),
+  findOne: vi.fn(),
   create: vi.fn(),
   findByPk: vi.fn(),
   update: vi.fn(),
+  transaction: vi.fn((_options, callback) => callback({})),
 }));
 
 const mockRes = () => {
@@ -24,8 +26,9 @@ const mockReq = ({ body = undefined, params = {}, sessionUserId = 1 } = {}) => (
 const mockUserModel = {};
 
 const { getActiveHikes, createHike, getMyHikes, closeHike } = createHikeController({
-  Hike: { findAll, create, findByPk, update },
+  Hike: { findAll, findOne, create, findByPk, update },
   User: mockUserModel,
+  sequelize: { transaction },
 });
 
 function futureDate(hoursFromNow) {
@@ -35,6 +38,8 @@ function futureDate(hoursFromNow) {
 describe("Hike Controller", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    findOne.mockResolvedValue(null);
+    transaction.mockImplementation((_options, callback) => callback({}));
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -142,6 +147,7 @@ describe("Hike Controller", () => {
       const req = mockReq({
         body: {
           destination: "Rifugio Gastaldi",
+          route: "Via normale",
           waypoints: ["  "],
           departureTime: futureDate(2),
           expectedReturnTime: futureDate(5),
@@ -156,7 +162,7 @@ describe("Hike Controller", () => {
       expect(create).not.toHaveBeenCalled();
     });
 
-    it("treats a null route and null waypoints the same as omitting them", async () => {
+    it("allows an optional route and treats null waypoints as empty", async () => {
       create.mockResolvedValue({ id: 1 });
       const req = mockReq({
         body: {
@@ -173,6 +179,7 @@ describe("Hike Controller", () => {
 
       expect(create).toHaveBeenCalledWith(
         expect.objectContaining({ route: null, waypoints: [] }),
+        expect.objectContaining({ transaction: expect.any(Object) }),
       );
       expect(res.status).toHaveBeenCalledWith(201);
     });
@@ -191,7 +198,10 @@ describe("Hike Controller", () => {
 
       await createHike(req, res);
 
-      expect(create).toHaveBeenCalledWith(expect.objectContaining({ route: null }));
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ route: null }),
+        expect.objectContaining({ transaction: expect.any(Object) }),
+      );
       expect(res.status).toHaveBeenCalledWith(201);
     });
 
@@ -216,6 +226,7 @@ describe("Hike Controller", () => {
           route: "Via normale",
           waypoints: ["Lago delle Rocce"],
         }),
+        expect.objectContaining({ transaction: expect.any(Object) }),
       );
     });
 
@@ -223,6 +234,7 @@ describe("Hike Controller", () => {
       const req = mockReq({
         body: {
           destination: "Rifugio Gastaldi",
+          route: "Via normale",
           departureTime: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
           expectedReturnTime: futureDate(3),
         },
@@ -240,6 +252,7 @@ describe("Hike Controller", () => {
       const req = mockReq({
         body: {
           destination: "Rifugio Gastaldi",
+          route: "Via normale",
           departureTime: futureDate(5),
           expectedReturnTime: futureDate(2),
         },
@@ -293,9 +306,37 @@ describe("Hike Controller", () => {
           route: "Pian della Mussa - Rifugio Gastaldi",
           waypoints: ["Lago delle Rocce"],
         }),
+        expect.objectContaining({ transaction: expect.any(Object) }),
       );
       expect(res.status).toHaveBeenCalledWith(201);
       expect(res.json).toHaveBeenCalledWith(created);
+    });
+
+    it("rejects a hike that overlaps one already planned by the hiker", async () => {
+      findOne.mockResolvedValue({ id: 8 });
+      const req = mockReq({
+        body: {
+          destination: "Rifugio Gastaldi",
+          route: "Via normale",
+          departureTime: futureDate(2),
+          expectedReturnTime: futureDate(5),
+        },
+      });
+      const res = mockRes();
+
+      await createHike(req, res);
+
+      expect(findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ hikerId: 1, status: "ONGOING" }),
+          transaction: expect.any(Object),
+        }),
+      );
+      expect(create).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledWith({
+        error: "You already have a hike scheduled during this time",
+      });
     });
 
     it("returns 500 when creation fails", async () => {
@@ -303,6 +344,7 @@ describe("Hike Controller", () => {
       const req = mockReq({
         body: {
           destination: "Rifugio Gastaldi",
+          route: "Via normale",
           departureTime: futureDate(2),
           expectedReturnTime: futureDate(5),
         },
@@ -322,6 +364,7 @@ describe("Hike Controller", () => {
       const req = mockReq({
         body: {
           destination: "Rifugio Gastaldi",
+          route: "Via normale",
           departureTime: futureDate(2),
           expectedReturnTime: futureDate(5),
         },
