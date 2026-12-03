@@ -2038,6 +2038,9 @@ button:active:not(:disabled) {
 .home-welcome--photo .home-welcome-eyebrow { color: #e8cdb3; }
 .home-welcome--photo h1 { color: #fdfcf7; }
 .home-welcome--photo p { color: rgba(253, 252, 247, 0.88); }
+.home-welcome--photo .home-primary-link { background: #ead9bb; color: var(--alpine-deep); }
+.home-welcome--photo .home-primary-link:hover { background: #fff0d4; color: var(--alpine-deep); }
+.home-welcome--photo .home-secondary-link { color: #fdfcf7; }
 .home-simple-info {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
