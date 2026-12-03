@@ -230,6 +230,27 @@ describe("Hike Controller", () => {
       );
     });
 
+    it.each([
+      ["departureTime", "departureTime must be a valid date"],
+      ["expectedReturnTime", "expectedReturnTime must be a valid date"],
+    ])("rejects an invalid %s", async (dateField, errorMessage) => {
+      const body = {
+        destination: "Rifugio Gastaldi",
+        route: "Via normale",
+        departureTime: futureDate(2),
+        expectedReturnTime: futureDate(5),
+      };
+      body[dateField] = "not-a-date";
+      const req = mockReq({ body });
+      const res = mockRes();
+
+      await createHike(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ error: errorMessage });
+      expect(create).not.toHaveBeenCalled();
+    });
+
     it("rejects a departureTime that is not in the future", async () => {
       const req = mockReq({
         body: {
