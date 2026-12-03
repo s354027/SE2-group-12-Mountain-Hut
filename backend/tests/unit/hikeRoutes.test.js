@@ -327,3 +327,135 @@ describe("Confirm safe arrival - access control", () => {
     });
 
 });
+describe("Register a hike - access control", () => {
+    // MH-20: POST /api/hikes registers a hike, GET /api/hikes/mine lists them.
+    const hikerRoutes = [
+        ["post", "/"],
+        ["get", "/mine"]
+    ];
+
+    function findRoute(method, path) {
+        return router[method].mock.calls.find(([routePath]) => routePath === path);
+    }
+
+    function runMiddleware(middleware, user) {
+        const req = user ? { session: { user } } : {};
+        const res = mockRes();
+        const next = vi.fn();
+
+        middleware(req, res, next);
+
+        return { res, next };
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+
+        createHikeRouter({
+            Hike: {},
+            User: {},
+            sequelize: {}
+        });
+    });
+
+    // Ensures authentication is registered before the hiker hike routes.
+    it.each(hikerRoutes)(
+        "requires authentication before %s %s",
+        (method, path) => {
+            const routeIndex = router[method].mock.calls.findIndex(
+                ([routePath]) => routePath === path
+            );
+            const authIndex = router.use.mock.calls.findIndex(
+                ([middleware]) => middleware === requireAuth
+            );
+
+            expect(routeIndex).toBeGreaterThanOrEqual(0);
+            expect(authIndex).toBeGreaterThanOrEqual(0);
+            expect(router.use.mock.invocationCallOrder[authIndex])
+                .toBeLessThan(router[method].mock.invocationCallOrder[routeIndex]);
+        }
+    );
+
+    // Rejects unauthenticated users before any hike route is reached.
+    it("denies hike registration to unauthenticated users", () => {
+        const { res, next } = runMiddleware(requireAuth);
+
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "Unauthorized: Authentication required"
+        });
+        expect(next).not.toHaveBeenCalled();
+    });
+
+    // Only hikers can register a hike or list their own hikes.
+    it.each(hikerRoutes)("allows hikers on %s %s", (method, path) => {
+        const roleMiddleware = findRoute(method, path)[1];
+
+        const { res, next } = runMiddleware(roleMiddleware, { id: 1, role: "HIKER" });
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it.each(
+        hikerRoutes.flatMap(([method, path]) =>
+            ["EMPLOYEE", "WARDEN"].map((role) => [method, path, role])
+        )
+    )("denies %s %s to %s", (method, path, role) => {
+        const roleMiddleware = findRoute(method, path)[1];
+
+        const { res, next } = runMiddleware(roleMiddleware, { id: 1, role });
+
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "Forbidden: Insufficient permissions"
+        });
+        expect(next).not.toHaveBeenCalled();
+    });
+
+    // Hikers with a temporary password must change it first (MH-07).
+    it.each(hikerRoutes)(
+        "blocks %s %s until the password has been changed",
+        (method, path) => {
+            const route = findRoute(method, path);
+            expect(route[2]).toBe(requirePasswordChanged);
+
+            const { res, next } = runMiddleware(route[2], {
+                id: 1,
+                role: "HIKER",
+                mustChangePassword: true
+            });
+
+            expect(res.status).toHaveBeenCalledWith(403);
+            expect(res.json).toHaveBeenCalledWith({
+                error: "You must change your password before continuing",
+                code: "PASSWORD_CHANGE_REQUIRED"
+            });
+            expect(next).not.toHaveBeenCalled();
+        }
+    );
+
+    it.each(hikerRoutes)(
+        "lets %s %s through once the password has been changed",
+        (method, path) => {
+            const route = findRoute(method, path);
+
+            const { res, next } = runMiddleware(route[2], {
+                id: 1,
+                role: "HIKER",
+                mustChangePassword: false
+            });
+
+            expect(next).toHaveBeenCalledTimes(1);
+            expect(res.status).not.toHaveBeenCalled();
+        }
+    );
+
+    // The controller is the last handler of each route.
+    it.each(hikerRoutes)("ends %s %s with the controller handler", (method, path) => {
+        const route = findRoute(method, path);
+
+        expect(route).toHaveLength(4);
+        expect(route[3]).toEqual(expect.any(Function));
+    });
+});

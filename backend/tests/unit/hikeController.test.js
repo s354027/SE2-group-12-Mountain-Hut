@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { Op, Transaction } from "sequelize";
 import { createHikeController } from "../../src/controllers/hikeController.js";
 
 const { findAll, findOne, create, findByPk, update, transaction } = vi.hoisted(() => ({
@@ -530,5 +531,244 @@ describe("Hike Controller", () => {
             expect(findByPk).not.toHaveBeenCalled();
         }
     );
+  });
+});
+
+describe("Hike Controller - register a hike (MH-20) edge cases", () => {
+  function validHikeBody(overrides = {}) {
+    return {
+      destination: "Rifugio Quintino Sella",
+      route: "via the Chiaretto lake",
+      waypoints: ["Viso Mozzo"],
+      departureTime: futureDate(2),
+      expectedReturnTime: futureDate(6),
+      ...overrides,
+    };
+  }
+
+  async function submit(body, sessionUserId = 1) {
+    const req = mockReq({ body, sessionUserId });
+    const res = mockRes();
+    await createHike(req, res);
+    return res;
+  }
+
+  function expectRejected(res, error) {
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error });
+    // Invalid input never reaches the database.
+    expect(transaction).not.toHaveBeenCalled();
+    expect(findOne).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    findOne.mockResolvedValue(null);
+    create.mockResolvedValue({ id: 1 });
+    transaction.mockImplementation((_options, callback) => callback({}));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe("request validation", () => {
+    it.each([
+      ["null", null],
+      ["an array", []],
+      ["missing", undefined],
+    ])("rejects a body that is %s", async (_label, body) => {
+      expectRejected(await submit(body), "Invalid request body");
+    });
+
+    it.each([
+      ["a number", 123],
+      ["whitespace only", "   "],
+      ["an empty string", ""],
+    ])("rejects a destination that is %s", async (_label, destination) => {
+      expectRejected(await submit(validHikeBody({ destination })), "destination is required");
+    });
+
+    it.each([
+      ["a plain string", "Viso Mozzo"],
+      ["an array with a non-string", [42]],
+      ["an array with an empty string", ["Viso Mozzo", ""]],
+    ])("rejects waypoints given as %s", async (_label, waypoints) => {
+      expectRejected(
+        await submit(validHikeBody({ waypoints })),
+        "waypoints must be an array of non-empty strings",
+      );
+    });
+
+    it.each([
+      ["departureTime", "departureTime must be a valid date"],
+      ["expectedReturnTime", "expectedReturnTime must be a valid date"],
+    ])("rejects a missing %s", async (field, error) => {
+      const body = validHikeBody();
+      delete body[field];
+
+      expectRejected(await submit(body), error);
+    });
+
+    it("rejects an expectedReturnTime equal to departureTime", async () => {
+      const departureTime = futureDate(3);
+
+      expectRejected(
+        await submit(validHikeBody({ departureTime, expectedReturnTime: departureTime })),
+        "expectedReturnTime must be after departureTime",
+      );
+    });
+
+    it("rejects a hike departing exactly now (must register before it starts)", async () => {
+      const now = new Date("2030-07-14T08:00:00.000Z");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(now);
+
+      expectRejected(
+        await submit(validHikeBody({
+          departureTime: now.toISOString(),
+          expectedReturnTime: "2030-07-14T12:00:00.000Z",
+        })),
+        "departureTime must be in the future",
+      );
+    });
+
+    it("accepts a hike departing one millisecond from now", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2030-07-14T08:00:00.000Z"));
+
+      const res = await submit(validHikeBody({
+        departureTime: "2030-07-14T08:00:00.001Z",
+        expectedReturnTime: "2030-07-14T12:00:00.000Z",
+      }));
+
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+  });
+
+  describe("optional hike information", () => {
+    it("stores no route and no waypoints when they are omitted", async () => {
+      const body = validHikeBody();
+      delete body.route;
+      delete body.waypoints;
+
+      const res = await submit(body);
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ route: null, waypoints: [] }),
+        expect.any(Object),
+      );
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("keeps every intermediate passage point in order", async () => {
+      await submit(validHikeBody({ waypoints: ["Lago Grande di Viso", " Viso Mozzo "] }));
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ waypoints: ["Lago Grande di Viso", "Viso Mozzo"] }),
+        expect.any(Object),
+      );
+    });
+  });
+
+  describe("persistence", () => {
+    it("passes departure and expected return to the model as Date objects", async () => {
+      const departureTime = futureDate(2);
+      const expectedReturnTime = futureDate(6);
+
+      await submit(validHikeBody({ departureTime, expectedReturnTime }));
+
+      const [attributes] = create.mock.calls[0];
+      expect(attributes.departureTime).toBeInstanceOf(Date);
+      expect(attributes.expectedReturnTime).toBeInstanceOf(Date);
+      expect(attributes.departureTime.toISOString()).toBe(departureTime);
+      expect(attributes.expectedReturnTime.toISOString()).toBe(expectedReturnTime);
+    });
+
+    it("always registers the hike for the session hiker, ignoring hikerId and status in the body", async () => {
+      await submit(validHikeBody({ hikerId: 99, status: "RETURNED" }), 7);
+
+      const [attributes] = create.mock.calls[0];
+      expect(attributes.hikerId).toBe(7);
+      expect(attributes).not.toHaveProperty("status");
+    });
+
+    it("runs the overlap check and the insert in an IMMEDIATE transaction", async () => {
+      const tx = { id: "tx" };
+      transaction.mockImplementation((_options, callback) => callback(tx));
+
+      await submit(validHikeBody());
+
+      expect(transaction).toHaveBeenCalledWith(
+        { type: Transaction.TYPES.IMMEDIATE },
+        expect.any(Function),
+      );
+      expect(findOne).toHaveBeenCalledWith(expect.objectContaining({ transaction: tx }));
+      expect(create).toHaveBeenCalledWith(expect.any(Object), { transaction: tx });
+    });
+  });
+
+  describe("overlapping hikes", () => {
+    it("looks for ongoing hikes of the same hiker that strictly overlap the new interval", async () => {
+      const departureTime = futureDate(2);
+      const expectedReturnTime = futureDate(6);
+
+      await submit(validHikeBody({ departureTime, expectedReturnTime }), 5);
+
+      const { where } = findOne.mock.calls[0][0];
+      expect(where.hikerId).toBe(5);
+      expect(where.status).toBe("ONGOING");
+      // Strict bounds: a hike ending exactly when the new one starts (or
+      // starting exactly when it ends) is contiguous, not overlapping.
+      expect(where.departureTime[Op.lt]).toEqual(new Date(expectedReturnTime));
+      expect(where.expectedReturnTime[Op.gt]).toEqual(new Date(departureTime));
+    });
+
+    it("registers the hike when no overlapping hike exists", async () => {
+      const created = { id: 3, destination: "Rifugio Quintino Sella" };
+      create.mockResolvedValue(created);
+
+      const res = await submit(validHikeBody());
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith(created);
+    });
+  });
+
+  describe("database failures", () => {
+    it("returns 500 without creating the hike when the overlap check fails", async () => {
+      findOne.mockRejectedValue(new Error("db down"));
+
+      const res = await submit(validHikeBody());
+
+      expect(create).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({ error: "Failed to register hike" });
+    });
+
+    it("returns 500 when the transaction cannot be started", async () => {
+      transaction.mockRejectedValue(new Error("SQLITE_BUSY"));
+
+      const res = await submit(validHikeBody());
+
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({ error: "Failed to register hike" });
+    });
+  });
+
+  describe("getMyHikes", () => {
+    it("returns an empty list when the hiker has registered no hikes", async () => {
+      findAll.mockResolvedValue([]);
+      const res = mockRes();
+
+      await getMyHikes(mockReq({ sessionUserId: 3 }), res);
+
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith([]);
+    });
   });
 });
