@@ -1,0 +1,215 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import RegisterHike from '../src/pages/hiker/RegisterHike.jsx';
+
+const DEPARTURE = '2099-07-14T08:00';
+const RETURN = '2099-07-14T17:30';
+
+function jsonResponse(status, data) {
+  return Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => data,
+  });
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/hikes/new']}>
+      <Routes>
+        <Route path="/hikes/new" element={<RegisterHike />} />
+        <Route path="/hikes" element={<h1>My hikes stub</h1>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function field(label) {
+  return screen.getByLabelText(label);
+}
+
+function type(label, value) {
+  fireEvent.change(field(label), { target: { value } });
+}
+
+function fillForm({
+  destination = 'Rifugio Quintino Sella',
+  route = '',
+  waypoints = '',
+  departure = DEPARTURE,
+  expectedReturn = RETURN,
+} = {}) {
+  type('Destination *', destination);
+  type('Route', route);
+  type('Intermediate passage points', waypoints);
+  type('Planned departure *', departure);
+  type('Expected return *', expectedReturn);
+}
+
+function submitForm() {
+  fireEvent.submit(screen.getByRole('button', { name: 'Register hike' }).closest('form'));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('predefined hikes', () => {
+  test('fills destination, route and waypoints from a predefined hike', () => {
+    renderPage();
+
+    fireEvent.change(field('Choose a predefined hike'), { target: { value: 'quintino-sella' } });
+
+    expect(field('Destination *')).toHaveValue('Rifugio Quintino Sella');
+    expect(field('Route')).toHaveValue('via the Chiaretto lake');
+    expect(field('Intermediate passage points')).toHaveValue('Viso Mozzo');
+  });
+
+  test('clears the hike information when the empty option is chosen again', () => {
+    renderPage();
+    const select = field('Choose a predefined hike');
+
+    fireEvent.change(select, { target: { value: 'gastaldi' } });
+    fireEvent.change(select, { target: { value: '' } });
+
+    expect(field('Destination *')).toHaveValue('');
+    expect(field('Route')).toHaveValue('');
+    expect(field('Intermediate passage points')).toHaveValue('');
+  });
+
+  test.each(['Destination *', 'Route', 'Intermediate passage points'])(
+    'resets the predefined selection when %s is edited by hand',
+    (label) => {
+      renderPage();
+      const select = field('Choose a predefined hike');
+      fireEvent.change(select, { target: { value: 'gastaldi' } });
+
+      type(label, 'Custom value');
+
+      expect(select).toHaveValue('');
+      expect(field(label)).toHaveValue('Custom value');
+    },
+  );
+});
+
+describe('client-side validation', () => {
+  test.each([
+    ['a blank destination', { destination: '   ' }, 'Destination is required.'],
+    ['a missing departure', { departure: '' }, 'Enter valid departure and expected return date and time.'],
+    ['a missing expected return', { expectedReturn: '' }, 'Enter valid departure and expected return date and time.'],
+    ['a departure in the past', { departure: '2000-01-01T08:00' }, 'Departure must be in the future.'],
+    ['a return equal to the departure', { expectedReturn: DEPARTURE }, 'Expected return must be after departure.'],
+    ['a return before the departure', { expectedReturn: '2099-07-14T07:00' }, 'Expected return must be after departure.'],
+  ])('rejects %s without calling the API', (_label, values, message) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fillForm(values);
+    submitForm();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('constrains the expected return to come after the chosen departure', () => {
+    renderPage();
+
+    expect(field('Planned departure *')).toHaveAttribute('min');
+    type('Planned departure *', DEPARTURE);
+
+    expect(field('Expected return *')).toHaveAttribute('min', DEPARTURE);
+  });
+});
+
+describe('submission', () => {
+  test('sends the normalized hike to the API and returns to My hikes', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { id: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fillForm({
+      destination: '  Rifugio Quintino Sella  ',
+      route: '   ',
+      waypoints: ' Lago Grande di Viso \n\n  Viso Mozzo  \n',
+    });
+    submitForm();
+
+    expect(await screen.findByRole('heading', { name: 'My hikes stub' })).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/hikes');
+    expect(options).toEqual(expect.objectContaining({ method: 'POST', credentials: 'include' }));
+    expect(JSON.parse(options.body)).toEqual({
+      destination: 'Rifugio Quintino Sella',
+      route: null,
+      waypoints: ['Lago Grande di Viso', 'Viso Mozzo'],
+      departureTime: new Date(DEPARTURE).toISOString(),
+      expectedReturnTime: new Date(RETURN).toISOString(),
+    });
+  });
+
+  test('submits a predefined hike as selected', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { id: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fireEvent.change(field('Choose a predefined hike'), { target: { value: 'quintino-sella' } });
+    type('Planned departure *', DEPARTURE);
+    type('Expected return *', RETURN);
+    submitForm();
+
+    await screen.findByRole('heading', { name: 'My hikes stub' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(
+      expect.objectContaining({
+        destination: 'Rifugio Quintino Sella',
+        route: 'via the Chiaretto lake',
+        waypoints: ['Viso Mozzo'],
+      }),
+    );
+  });
+
+  test('disables the form actions while the hike is being registered', async () => {
+    let resolveRequest;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
+    renderPage();
+
+    fillForm();
+    submitForm();
+
+    expect(await screen.findByRole('button', { name: 'Registering...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+
+    resolveRequest(await jsonResponse(201, { id: 1 }));
+    expect(await screen.findByRole('heading', { name: 'My hikes stub' })).toBeInTheDocument();
+  });
+
+  test('shows the server error for an overlapping hike and stays on the form', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      jsonResponse(409, { error: 'You already have a hike scheduled during this time' }),
+    ));
+    renderPage();
+
+    fillForm();
+    submitForm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You already have a hike scheduled during this time',
+    );
+    expect(screen.getByRole('heading', { name: 'Hike Registration' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Register hike' })).toBeEnabled());
+  });
+
+  test('goes back to My hikes when the registration is cancelled', () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('heading', { name: 'My hikes stub' })).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
