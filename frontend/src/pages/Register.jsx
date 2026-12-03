@@ -195,7 +195,7 @@ export default function Register() {
           </p>
         </section>
 
-        <AuthLandscape gradientId="authSkyRegister" />
+        <AuthLandscape caption="Join us · ALPINE refuge" />
       </section>
     </div>
   );

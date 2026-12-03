@@ -10,16 +10,15 @@
   color: var(--alpine-deep, #18382d);
 }
 
-/* Same heading treatment as staff Menus. */
-.meals-intro { margin-bottom: 28px; }
-.meals-eyebrow {
-  color: var(--alpine-clay, #b76f4d);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+/* Photo hero, replacing the plain text intro. Backdrop/scrim/copy mechanics
+   come from the shared .photo-hero pattern (styles.css); this just sizes it. */
+.meals-hero {
+  display: flex;
+  align-items: flex-end;
+  min-height: 260px;
+  margin-bottom: 28px;
+  padding: 36px;
 }
-.meals-intro h1 { margin: 8px 0; color: var(--alpine-deep, #18382d); }
-.meals-intro p { margin: 0; color: var(--alpine-muted, #60746a); max-width: 640px; }
 
 /* Compact day toolbar, matching the staff week navigation. */
 .meals-toolbar {
@@ -147,4 +146,5 @@
   .meals-grid { grid-template-columns: 1fr; }
   .meals-page { padding: 24px 16px; }
   .meals-card, .meals-state { padding: 16px; }
+  .meals-hero { min-height: 200px; padding: 24px 20px; }
 }

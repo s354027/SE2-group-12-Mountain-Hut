@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { api } from '../api/client.js';
 import MenuContent from '../components/menu/MenuContent.jsx';
+import PhotoHeroBackdrop from '../components/PhotoHeroBackdrop.jsx';
+import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from '../motionPresets.js';
 import './Meals.css';
 
 function localDateKey(day) {
@@ -39,7 +42,7 @@ const priceFormatter = new Intl.NumberFormat('en-IE', {
 function MealCard({ slot }) {
   const meal = slot.meal === 'LUNCH' ? 'Lunch' : 'Dinner';
   return (
-    <article className="meals-card">
+    <motion.article {...staggerCard} className="meals-card">
       <header className="meals-card-header">
         <span className={`meals-meal-icon meals-meal-icon--${slot.meal.toLowerCase()}`} aria-hidden="true">
           <i className={`bi ${slot.meal === 'LUNCH' ? 'bi-sun' : 'bi-moon-stars'}`} />
@@ -76,7 +79,7 @@ function MealCard({ slot }) {
           ))}
         </ul>
       )}
-    </article>
+    </motion.article>
   );
 }
 
@@ -120,11 +123,14 @@ export default function Meals() {
 
   return (
     <div className="meals-page">
-      <header className="meals-intro">
-        <span className="meals-eyebrow">MEAL SERVICE</span>
-        <h1>Meals</h1>
-        <p>Discover our menus and serving times before planning your visit.</p>
-      </header>
+      <motion.header {...fadeInUpOnMount} className="meals-hero photo-hero">
+        <PhotoHeroBackdrop src="/images/hero-dining-room.jpg" />
+        <div className="photo-hero-copy">
+          <span className="photo-hero-eyebrow">MEAL SERVICE</span>
+          <h1>Meals</h1>
+          <p>Discover our menus and serving times before planning your visit.</p>
+        </div>
+      </motion.header>
       <section className="meals-results" aria-labelledby="meals-results-title" aria-busy={Boolean(date && loading)}>
         <div className="meals-toolbar">
           <h2 id="meals-results-title">
@@ -159,11 +165,11 @@ export default function Meals() {
         ) : slots.length === 0 ? (
           <p className="meals-state" role="status">No meals scheduled for this date. Please choose another day.</p>
         ) : (
-          <div className="meals-grid">
+          <motion.div {...staggerContainerOnMount} className="meals-grid">
             {slots.map((slot, index) => (
               <MealCard key={`${slot.date}-${slot.startTime}-${slot.meal}-${index}`} slot={slot} />
             ))}
-          </div>
+          </motion.div>
         )}
       </section>
     </div>

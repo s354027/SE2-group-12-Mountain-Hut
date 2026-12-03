@@ -125,7 +125,7 @@ export default function ChangePassword() {
           </p>
         </section>
 
-        <AuthLandscape gradientId="authSkyChangePassword" />
+        <AuthLandscape caption="Change password · ALPINE refuge" />
       </section>
     </div>
   );

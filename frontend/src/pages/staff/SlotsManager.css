@@ -1,3 +1,42 @@
+.slots-manager-heading { margin-bottom: 20px; }
+.slots-manager-eyebrow {
+  color: var(--alpine-clay, #b76f4d);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.slots-manager-heading h2 { margin: 8px 0; color: var(--alpine-deep, #18382d); }
+.slots-manager-heading p { margin: 0; color: var(--alpine-muted, #60746a); }
+
+.slot-plain-select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d3d9df;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 1rem;
+}
+
+.slot-table-wrap { overflow-x: auto; }
+.slot-table { width: 100%; border-collapse: collapse; }
+.slot-table th {
+  padding: 10px 8px;
+  color: var(--alpine-muted, #60746a);
+  text-align: left;
+  border-bottom: 2px solid var(--alpine-line, #dedfd5);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.slot-table td {
+  padding: 10px 8px;
+  color: var(--alpine-ink, #25332d);
+  border-bottom: 1px solid var(--alpine-line, #dedfd5);
+}
+.slot-table tbody tr:last-child td { border-bottom: none; }
+.slot-table tbody tr:hover { background: #f7f6f1; }
+
 /* MH-88 — lets staff copy the table list from an earlier slot instead
    of re-selecting tables by hand; only shown while editing a slot. */
 .slot-copy-tables {
@@ -82,7 +121,13 @@
 .slot-calendar-view button.slot-calendar-active { background: #244c3d; color: white; }
 .slot-calendar-range { color: #244c3d; }
 .slot-calendar-days { display: grid; gap: 12px; margin-bottom: 24px; }
-.slot-calendar-day { border: 1px solid #dce6de; border-radius: 10px; padding: 12px; background: #fff; }
+.slot-calendar-day {
+  border: 1px solid var(--alpine-line, #dedfd5);
+  border-radius: var(--alpine-radius, 14px);
+  padding: 16px;
+  background: #fffefa;
+  box-shadow: var(--alpine-shadow, 0 16px 48px rgba(32, 55, 43, 0.07));
+}
 .slot-calendar-day-heading { margin: 0 0 10px; color: #244c3d; font-size: 1.05rem; }
 .slot-calendar-empty { color: #697a70; margin: 4px 0; font-size: 0.9rem; }
 

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import { api } from "../../api/client.js";
 import HikeArrivalConfirmation from "../../components/HikeArrivalConfirmation.jsx";
+import PhotoHeroBackdrop from "../../components/PhotoHeroBackdrop.jsx";
+import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from "../../motionPresets.js";
 import "./MyHikes.css";
 
 function formatDateTime(value) {
@@ -18,7 +21,11 @@ function HikeCard({ hike, onHikeUpdated }) {
   const waypoints = Array.isArray(hike.waypoints) ? hike.waypoints : [];
 
   return (
-    <article className="my-hike-card" aria-labelledby={`my-hike-title-${hike.id}`}>
+    <motion.article
+      {...staggerCard}
+      className="my-hike-card"
+      aria-labelledby={`my-hike-title-${hike.id}`}
+    >
       <header className="my-hike-card-heading">
         <div className="my-hike-destination">
           <span className="my-hike-icon" aria-hidden="true">
@@ -67,7 +74,7 @@ function HikeCard({ hike, onHikeUpdated }) {
           <HikeArrivalConfirmation hike={hike} onHikeUpdated={onHikeUpdated} />
         </div>
       )}
-    </article>
+    </motion.article>
   );
 }
 
@@ -103,18 +110,21 @@ export default function MyHikes({ registrationAvailable = true }) {
 
   return (
     <section className="my-hikes-page">
-      <header className="my-hikes-heading">
-        <div>
-          <span className="my-hikes-eyebrow">HIKING ACTIVITIES</span>
-          <h1>My hikes</h1>
-          <p>View your registered hikes and confirm your safe arrival.</p>
+      <motion.header {...fadeInUpOnMount} className="my-hikes-hero photo-hero">
+        <PhotoHeroBackdrop src="/images/hero-hiking-trail.jpg" />
+        <div className="my-hikes-heading">
+          <div className="photo-hero-copy">
+            <span className="photo-hero-eyebrow">HIKING ACTIVITIES</span>
+            <h1>My hikes</h1>
+            <p>View your registered hikes and confirm your safe arrival.</p>
+          </div>
+          {registrationAvailable && (
+            <Link className="my-hikes-register" to="/hikes/new">
+              <i className="bi bi-plus-lg" aria-hidden="true" /> Register a hike
+            </Link>
+          )}
         </div>
-        {registrationAvailable && (
-          <Link className="my-hikes-register" to="/hikes/new">
-            <i className="bi bi-plus-lg" aria-hidden="true" /> Register a hike
-          </Link>
-        )}
-      </header>
+      </motion.header>
 
       {loading ? (
         <p className="my-hikes-state" role="status">Loading your hikes...</p>
@@ -126,11 +136,11 @@ export default function MyHikes({ registrationAvailable = true }) {
           <p>Your registered hikes will appear here.</p>
         </div>
       ) : (
-        <div className="my-hikes-list">
+        <motion.div {...staggerContainerOnMount} className="my-hikes-list">
           {hikes.map((hike) => (
             <HikeCard key={hike.id} hike={hike} onHikeUpdated={updateHike} />
           ))}
-        </div>
+        </motion.div>
       )}
     </section>
   );

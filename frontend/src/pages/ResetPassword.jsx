@@ -131,7 +131,7 @@ export default function ResetPassword() {
           )}
         </section>
 
-        <AuthLandscape gradientId="authSkyResetPassword" />
+        <AuthLandscape caption="Reset password · ALPINE refuge" />
       </section>
     </div>
   );
