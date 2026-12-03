@@ -17,30 +17,19 @@
   position: relative;
 }
 
+.register-hikes-hero {
+  margin-bottom: 28px;
+  padding: 36px;
+}
+
 .register-hikes-heading {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px 24px;
-  margin-bottom: 28px;
-}
-
-.register-hikes-eyebrow {
-  color: var(--alpine-clay, #b76f4d);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.register-hikes-heading h1 {
-  margin: 8px 0;
-  color: var(--alpine-deep, #18382d);
-}
-
-.register-hikes-heading p {
-  margin: 0;
-  color: var(--alpine-muted, #60746a);
 }
 
 .register-hike-form {

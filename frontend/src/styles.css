@@ -858,6 +858,7 @@ body {
   overflow: hidden;
   background: #e9e8dc;
   border: 1px solid #d8d9ca;
+  border-radius: var(--alpine-radius, 14px);
 }
 .field-guide-hero-copy {
   position: relative;
@@ -906,113 +907,20 @@ body {
   font-size: 0.96rem;
   line-height: 1.7;
 }
-.field-guide-text-link {
-  display: inline-flex;
-  gap: 16px;
-  align-items: center;
-  color: var(--guide-green);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-decoration: none;
-  border-bottom: 1px solid #8b9b8a;
-  padding-bottom: 7px;
-}
-.field-guide-text-link span {
-  font-size: 1rem;
-}
 .field-guide-landscape {
   position: relative;
   min-height: 430px;
   overflow: hidden;
-  background: linear-gradient(155deg, #d9e0d5 0%, #c6d2c4 48%, #a6b8a8 100%);
-}
-.landscape-sun {
-  position: absolute;
-  top: 65px;
-  right: 22%;
-  width: 74px;
-  height: 74px;
-  border-radius: 50%;
-  background: #e9cda5;
-  opacity: 0.9;
-}
-.landscape-ridge {
-  position: absolute;
-  left: -12%;
-  width: 130%;
-  clip-path: polygon(
-    0 75%,
-    18% 31%,
-    27% 52%,
-    43% 9%,
-    58% 57%,
-    72% 24%,
-    100% 76%,
-    100% 100%,
-    0 100%
-  );
-}
-.ridge-back {
-  top: 72px;
-  height: 300px;
-  background: #829b8c;
-  opacity: 0.72;
-}
-.ridge-mid {
-  top: 143px;
-  height: 300px;
-  transform: scaleX(-1);
-  background: #587966;
-}
-.ridge-front {
-  top: 226px;
-  height: 270px;
-  background: #355d48;
-}
-.landscape-hut {
-  position: absolute;
-  z-index: 2;
-  right: 29%;
-  bottom: 108px;
-  width: 70px;
-  height: 43px;
-  background: #d7c5a6;
-  border: 3px solid #3e5948;
-  box-shadow: 8px 7px 0 rgba(29, 57, 43, 0.16);
-}
-.landscape-hut::before {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: -24px;
-  width: 82px;
-  height: 29px;
-  background: #754f3d;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-}
-.landscape-hut span {
-  position: absolute;
-  left: 11px;
-  bottom: 0;
-  width: 15px;
-  height: 21px;
-  background: #6b806e;
-}
-.landscape-hut i {
-  position: absolute;
-  right: 10px;
-  top: 8px;
-  width: 17px;
-  height: 13px;
-  background: #9ab1a1;
-  border: 2px solid #526b59;
+  /* Loading-placeholder color: the <img> inside covers this once it loads. */
+  background: #c6d2c4;
 }
 .landscape-caption,
 .landscape-index {
   position: absolute;
   z-index: 3;
+  padding: 4px 10px;
   color: #f3f0df;
+  background: rgba(20, 35, 28, 0.55);
   font-size: 0.58rem;
   font-weight: 800;
   letter-spacing: 0.13em;
@@ -1027,28 +935,100 @@ body {
   text-align: right;
   line-height: 1.7;
 }
-.field-guide-side-note {
-  position: absolute;
-  right: 13px;
-  bottom: 18px;
-  z-index: 4;
-  color: #526c5a;
-  font-size: 0.53rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  writing-mode: vertical-rl;
-}
-/* MH-86 — auth pages reuse the Availability page illustration.
-   The form sits flush on the hero panel, like the search hero's
-   copy column, instead of floating as a separate card. The
-   illustration is an SVG that scales to cover whatever height the
-   form gives the row (like a photo with object-fit: cover), instead
-   of the fixed-position decorative version used on the search page. */
-.auth-landscape-svg {
+/* UI-identity experiment (MH-139) — a real photo instead of the geometric
+   illustration. .field-guide-hero keeps its own typography (kicker, h1,
+   lede), while .photo-hero (styles.css) supplies the backdrop/scrim. */
+.field-guide-hero.photo-hero {
   display: block;
-  width: 100%;
-  height: 100%;
+  grid-template-columns: none;
+  min-height: 0;
+  border: none;
 }
+.field-guide-hero.photo-hero .field-guide-hero-copy {
+  position: relative;
+  z-index: 2;
+  padding: 48px 34px 42px;
+}
+/* The kicker/h1/lede colors are tuned for the hero's plain light background
+   elsewhere (e.g. the auth pages); override them for legibility over a
+   photo + dark scrim here. */
+.field-guide-hero.photo-hero .field-guide-kicker { color: #e8cdb3; }
+.field-guide-hero.photo-hero .field-guide-edition { color: #e8b08a; }
+.field-guide-hero.photo-hero h1 { color: #fdfcf7; }
+.field-guide-hero.photo-hero h1 em { color: #e8b08a; }
+.field-guide-hero.photo-hero .field-guide-lede { color: rgba(253, 252, 247, 0.88); }
+.field-guide-hero.photo-hero .field-guide-photo-credit { color: rgba(253, 252, 247, 0.7); }
+.field-guide-photo-credit {
+  display: inline-block;
+  margin-top: 26px;
+  color: var(--guide-muted);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+}
+.field-guide-booking-widget {
+  margin: 24px 0;
+  padding: 32px 34px;
+  background: #fdfcf7;
+  border: 1px solid #dedfd3;
+  border-radius: var(--alpine-radius, 14px);
+  box-shadow: var(--alpine-shadow, 0 16px 48px rgba(32, 55, 43, 0.07));
+}
+.field-guide-booking-widget h2 {
+  margin: 6px 0 0;
+  color: var(--guide-green);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.6rem;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+}
+.widget-subtitle {
+  margin: 8px 0 0;
+  color: var(--guide-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.widget-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 18px;
+}
+.widget-form .guide-field {
+  flex: 1 1 180px;
+  padding: 10px 12px;
+}
+.widget-search-button {
+  flex: 1 1 180px;
+  min-height: 46px;
+}
+@media (max-width: 560px) {
+  .widget-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+.widget-foot {
+  margin: 14px 0 0;
+  color: #788477;
+  font-size: 0.67rem;
+  line-height: 1.5;
+}
+.widget-foot span {
+  margin-right: 6px;
+  color: #b56f4e;
+}
+@media (max-width: 560px) {
+  .field-guide-booking-widget {
+    border-top: 1px solid #d8d9ca;
+    padding: 26px 23px 22px;
+  }
+}
+/* MH-86 — auth pages reuse the Availability page photo (MH-139).
+   The form sits flush on the hero panel, like the search hero's
+   copy column, instead of floating as a separate card. The photo
+   fills whatever height the form gives the row via object-fit: cover. */
 .auth-page .field-guide-hero .auth-card {
   max-width: 440px;
   margin: 0;
@@ -1057,20 +1037,19 @@ body {
   border-radius: 0;
   box-shadow: none;
 }
-.field-guide-search-panel {
-  margin-top: 24px;
-  padding: 30px 34px 22px;
-  background: #fdfcf7;
-  border: 1px solid #dedfd3;
+.auth-page .field input,
+.auth-page .field select {
+  border-radius: var(--alpine-radius, 14px);
 }
-.search-panel-heading,
+.auth-page .btn-primary {
+  border-radius: var(--alpine-radius, 14px);
+}
 .guide-results-heading {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
 }
-.search-panel-heading h2,
 .guide-results-heading h2 {
   margin: 8px 0 0;
   color: var(--guide-green);
@@ -1079,27 +1058,16 @@ body {
   font-weight: 400;
   letter-spacing: -0.045em;
 }
-.search-panel-heading > p {
-  margin: 0 0 3px;
-  color: var(--guide-muted);
-  font-size: 0.78rem;
-  line-height: 1.6;
-  text-align: right;
-}
-.field-guide-form {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr 0.85fr auto;
-  gap: 12px;
-  margin-top: 25px;
-}
 .guide-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 11px 13px;
-  border: 1px solid #d9ded4;
+  padding: 12px 16px;
+  border: none;
+  border-radius: var(--alpine-radius, 14px);
   background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(36, 77, 61, 0.1);
 }
 .guide-field > span {
   color: #788477;
@@ -1120,8 +1088,7 @@ body {
   font-size: 0.94rem;
 }
 .guide-field:focus-within {
-  border-color: #68816d;
-  box-shadow: 0 0 0 2px rgba(41, 77, 59, 0.1);
+  box-shadow: 0 0 0 2px rgba(41, 77, 59, 0.16);
 }
 .guide-search-button {
   display: flex;
@@ -1132,7 +1099,8 @@ body {
   padding: 0 19px;
   color: #fff;
   background: var(--guide-green);
-  border: 1px solid var(--guide-green);
+  border: none;
+  border-radius: var(--alpine-radius, 14px);
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -1151,15 +1119,6 @@ body {
 }
 .guide-search-button span {
   font-size: 1.1rem;
-}
-.search-panel-foot {
-  margin-top: 17px;
-  color: #788477;
-  font-size: 0.72rem;
-}
-.search-panel-foot span {
-  margin-right: 7px;
-  color: #b56f4e;
 }
 .guide-message {
   display: flex;
@@ -1207,6 +1166,8 @@ body {
   padding: 27px;
   background: #fdfcf7;
   border: 1px solid #d9ded4;
+  border-radius: var(--alpine-radius, 14px);
+  box-shadow: var(--alpine-shadow, 0 16px 48px rgba(32, 55, 43, 0.07));
 }
 .result-card-mark {
   display: grid;
@@ -1215,6 +1176,7 @@ body {
   height: 58px;
   color: #f7f4e9;
   background: var(--guide-green);
+  border-radius: 12px;
   font-family: Georgia, serif;
   font-size: 1.2rem;
 }
@@ -1247,6 +1209,7 @@ body {
   align-items: center;
   padding: 9px 11px;
   background: #edf0e8;
+  border-radius: 999px;
 }
 .table-number {
   color: #6e7d6f;
@@ -1298,6 +1261,7 @@ body {
   padding: 25px;
   background: #f5f1e9;
   border: 1px solid #e5d9ca;
+  border-radius: var(--alpine-radius, 14px);
 }
 .unavailable-symbol {
   display: grid;
@@ -1338,11 +1302,11 @@ body {
   .field-guide-hero-copy {
     padding: 34px 24px;
   }
+  .field-guide-hero.photo-hero .field-guide-hero-copy {
+    padding: 34px 24px;
+  }
   .field-guide-landscape {
     min-height: 390px;
-  }
-  .field-guide-form {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .guide-search-button {
     min-height: 54px;
@@ -1364,6 +1328,9 @@ body {
   .field-guide-hero-copy {
     padding: 30px 23px 34px;
   }
+  .field-guide-hero.photo-hero .field-guide-hero-copy {
+    padding: 30px 23px 34px;
+  }
   .field-guide-hero h1 {
     font-size: 3.65rem;
   }
@@ -1373,25 +1340,8 @@ body {
   .field-guide-landscape {
     min-height: 245px;
   }
-  .field-guide-side-note {
-    display: none;
-  }
-  .field-guide-search-panel {
-    padding: 23px 18px 18px;
-  }
-  .search-panel-heading {
-    display: block;
-  }
-  .search-panel-heading h2,
   .guide-results-heading h2 {
     font-size: 1.7rem;
-  }
-  .search-panel-heading > p {
-    margin-top: 9px;
-    text-align: left;
-  }
-  .field-guide-form {
-    grid-template-columns: 1fr;
   }
   .guide-search-button {
     min-height: 52px;
@@ -1426,6 +1376,45 @@ body {
 html {
   scroll-behavior: smooth;
 }
+
+/* Shared photo-hero pattern: a full-bleed backdrop photo with a dark gradient
+   scrim, reused by every page's header hero. A page adds its own class (e.g.
+   .meals-hero) alongside .photo-hero just for sizing (min-height, padding,
+   margin) — the backdrop/scrim/copy mechanics live here, in one place. */
+.photo-hero {
+  position: relative;
+  overflow: hidden;
+  background: #e9e8dc;
+  border-radius: var(--alpine-radius, 14px);
+}
+/* Shared only for the base "cover-fit photo" positioning (not the overlay/
+   scrim on top of it, which intentionally differs per hero — see each
+   variant's own ::before rule). */
+.photo-hero-backdrop,
+.auth-landscape-photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(24, 56, 45, 0.18) 0%, rgba(17, 38, 30, 0.82) 100%);
+}
+.photo-hero-copy { position: relative; z-index: 2; max-width: 640px; }
+.photo-hero-eyebrow {
+  color: #e8cdb3;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.photo-hero-copy h1 { margin: 8px 0; color: #fdfcf7; }
+.photo-hero-copy p { margin: 0; color: rgba(253, 252, 247, 0.88); max-width: 640px; }
 body {
   background: var(--alpine-paper);
   color: var(--alpine-ink);
@@ -1477,6 +1466,7 @@ button:active:not(:disabled) {
 }
 .navbar {
   position: relative;
+  z-index: 10;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1485,6 +1475,7 @@ button:active:not(:disabled) {
   padding: 13px clamp(20px, 4vw, 64px);
   background: var(--alpine-deep);
   border-bottom: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 6px 20px rgba(10, 24, 18, 0.22);
 }
 .navbar .brand {
   display: inline-flex;
@@ -1493,17 +1484,6 @@ button:active:not(:disabled) {
   color: #fff;
   text-decoration: none;
   flex-shrink: 0;
-}
-.brand-symbol {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #819a8a;
-  border-radius: 12px 12px 4px 12px;
-  font-size: 2rem;
-  line-height: 1;
-  color: #e5b48d;
 }
 .brand-name {
   font-family: Georgia, serif;
@@ -1540,6 +1520,7 @@ button:active:not(:disabled) {
   font-size: 0.9rem;
   font-weight: 600;
   text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 .navbar .main-nav a:hover,
 .navbar .main-nav a.active {
@@ -1568,6 +1549,7 @@ button:active:not(:disabled) {
   color: var(--alpine-deep);
   background: #ead9bb;
   border-radius: 9px;
+  transition: background-color 0.2s ease;
 }
 .nav-actions .nav-register:hover {
   background: #fff0d4;
@@ -1579,6 +1561,7 @@ button:active:not(:disabled) {
   color: #fff;
   border-radius: 9px;
   cursor: pointer;
+  transition: background-color 0.2s ease;
 }
 .nav-logout:hover {
   background: rgba(255, 255, 255, 0.12);
@@ -1720,6 +1703,12 @@ button:active:not(:disabled) {
   font-weight: 500;
   color: var(--alpine-deep);
 }
+.hiker-bookings-hero {
+  margin-bottom: 28px;
+  padding: 36px;
+}
+.hiker-bookings-hero h1 { color: #fdfcf7; }
+.hiker-bookings-hero .hiker-bookings-intro { color: rgba(253, 252, 247, 0.88); margin: 8px 0 0; }
 .booking-grid {
   gap: 18px;
 }
@@ -2037,6 +2026,21 @@ button:active:not(:disabled) {
   gap: 16px;
   justify-content: center;
 }
+/* Signed-in homepage only: a photo backdrop behind the welcome card
+   (the guest/about page keeps its plain beige card). */
+/* Backdrop/scrim mechanics come from the shared .photo-hero class (applied
+   alongside this one in Home.jsx); this only positions the direct children
+   above it, since this hero has no .photo-hero-copy wrapper div. */
+.home-welcome--photo > :not(.photo-hero-backdrop) {
+  position: relative;
+  z-index: 2;
+}
+.home-welcome--photo .home-welcome-eyebrow { color: #e8cdb3; }
+.home-welcome--photo h1 { color: #fdfcf7; }
+.home-welcome--photo p { color: rgba(253, 252, 247, 0.88); }
+.home-welcome--photo .home-primary-link { background: #ead9bb; color: var(--alpine-deep); }
+.home-welcome--photo .home-primary-link:hover { background: #fff0d4; color: var(--alpine-deep); }
+.home-welcome--photo .home-secondary-link { color: #fdfcf7; }
 .home-simple-info {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2055,11 +2059,10 @@ button:active:not(:disabled) {
 .home-simple-info > .home-info-card {
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 .home-simple-info > .home-info-card:hover {
   border-color: var(--alpine-clay);
-  transform: translateY(-2px);
 }
 .home-simple-info > .home-info-card:focus-visible {
   outline: 3px solid var(--alpine-clay);

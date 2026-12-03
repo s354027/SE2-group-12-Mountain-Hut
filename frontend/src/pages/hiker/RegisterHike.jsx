@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import { api } from "../../api/client.js";
+import PhotoHeroBackdrop from "../../components/PhotoHeroBackdrop.jsx";
+import { fadeInUpOnMount, navHover } from "../../motionPresets.js";
 import "./RegisterHike.css";
 
 const SUGGESTED_HIKES = [
@@ -60,10 +63,10 @@ export default function RegisterHike() {
   }
 
   const BackButton = ({ onClick }) => (
-    <button className="btn back-button" type="button" onClick={onClick}>
+    <motion.button {...navHover} className="btn back-button" type="button" onClick={onClick}>
       <span className="back-arrow" aria-hidden="true">&larr;</span>
       <span className="back-text">My Hikes</span>
-    </button>
+    </motion.button>
   );
 
   async function handleSubmit(event) {
@@ -123,13 +126,16 @@ export default function RegisterHike() {
       <section className="back-button-container">
         <BackButton onClick={() => navigate(-1)} />
       </section>
-      <header className="register-hikes-heading">
-        <div>
-          <span className="register-hikes-eyebrow">HIKING ACTIVITIES</span>
-          <h1>Hike Registration</h1>
-          <p>Register your planned hike before departure.</p>
+      <motion.header {...fadeInUpOnMount} className="register-hikes-hero photo-hero">
+        <PhotoHeroBackdrop src="/images/hero-hiking-trail.jpg" />
+        <div className="register-hikes-heading">
+          <div className="photo-hero-copy">
+            <span className="photo-hero-eyebrow">HIKING ACTIVITIES</span>
+            <h1>Hike Registration</h1>
+            <p>Register your planned hike before departure.</p>
+          </div>
         </div>
-      </header>
+      </motion.header>
 
       <form className="register-hike-form" onSubmit={handleSubmit}>
         <div className="register-hike-field">
@@ -246,17 +252,18 @@ export default function RegisterHike() {
         )}
 
         <div className="register-hike-actions m-0">
-          <button
+          <motion.button
+            {...navHover}
             className="btn-secondary"
             type="button"
             onClick={() => navigate("/hikes")}
             disabled={isSubmitting}
           >
             Cancel
-          </button>
-          <button className="btn-primary" type="submit" disabled={isSubmitting}>
+          </motion.button>
+          <motion.button {...navHover} className="btn-primary" type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Registering..." : "Register hike"}
-          </button>
+          </motion.button>
         </div>
       </form>
     </section>

@@ -1,5 +1,9 @@
 import { NavLink, Outlet } from 'react-router-dom';
+import { motion, MotionConfig } from 'motion/react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { navHover } from '../motionPresets.js';
+
+const MotionNavLink = motion.create(NavLink);
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -9,43 +13,50 @@ export default function Layout() {
   const isEmployee = user?.role === 'EMPLOYEE';
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Skip to content</a>
-      <header className="navbar">
-        <NavLink className="brand" to="/" aria-label="Mountain Hut home">
+      <motion.header
+        initial={{ opacity: 0, y: -14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: 'easeOut' }}
+        className="navbar"
+      >
+        <MotionNavLink {...navHover} className="brand" to="/" aria-label="Mountain Hut home">
           <span className="brand-name ms-2">Mountain <em>Hut</em><small>ALPINE HOSPITALITY</small></span>
-        </NavLink>
+        </MotionNavLink>
         <nav aria-label="Main navigation" className="main-nav">
-          <NavLink to="/" end>Home</NavLink>
-          {!isStaff && <NavLink to="/search">Availability</NavLink>}
-          {!isStaff && <NavLink to="/meals">Meals</NavLink>}
-          {isHiker && <NavLink to="/bookings">Bookings</NavLink>}
-          {isHiker && <NavLink to="/hikes" end>My hikes</NavLink>}
-          {isStaff && <NavLink to="/staff/slots">Manage slots</NavLink>}
-          {isStaff && <NavLink to="/staff/menus">Menus</NavLink>}
-          {isEmployee && <NavLink to="/staff/bookings/new">Staff booking</NavLink>}
-          {isWarden && <NavLink to="/admin/staff/new">New staff</NavLink>}
-          {isStaff && <NavLink to="/staff/hikes/active">Active hikes</NavLink>}
+          <MotionNavLink {...navHover} to="/" end>Home</MotionNavLink>
+          {!isStaff && <MotionNavLink {...navHover} to="/search">Availability</MotionNavLink>}
+          {!isStaff && <MotionNavLink {...navHover} to="/meals">Meals</MotionNavLink>}
+          {isHiker && <MotionNavLink {...navHover} to="/bookings">Bookings</MotionNavLink>}
+          {isHiker && <MotionNavLink {...navHover} to="/hikes" end>My hikes</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/slots">Manage slots</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/menus">Menus</MotionNavLink>}
+          {isEmployee && <MotionNavLink {...navHover} to="/staff/bookings/new">Staff booking</MotionNavLink>}
+          {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/hikes/active">Active hikes</MotionNavLink>}
         </nav>
         <div className="nav-actions">
           {user ? (
             <>
               <span className="nav-role" title={`Signed in as ${user.role}`}>{user.role}</span>
-              <button type="button" className="nav-logout me-1" onClick={logout}>Log out</button>
+              <motion.button {...navHover} type="button" className="nav-logout me-1" onClick={logout}>Log out</motion.button>
             </>
           ) : (
             <>
-              <NavLink className="nav-login" to="/login">Log in</NavLink>
-              <NavLink className="nav-register" to="/register">Register</NavLink>
+              <MotionNavLink {...navHover} className="nav-login" to="/login">Log in</MotionNavLink>
+              <MotionNavLink {...navHover} className="nav-register" to="/register">Register</MotionNavLink>
             </>
           )}
         </div>
-      </header>
+      </motion.header>
       <main className="content" id="main-content"><Outlet /></main>
       <footer className="site-footer">
         <span>MOUNTAIN HUT <span aria-hidden="true">✳</span> A PLACE TO PAUSE</span>
         <span>MADE FOR THE MOUNTAINS</span>
       </footer>
     </div>
+    </MotionConfig>
   );
 }

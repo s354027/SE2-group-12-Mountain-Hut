@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import WeekCopyPanel from './WeekCopyPanel.jsx';
 import { addDays, dateKey, startOfWeek } from './weekDates.js';
+import { fadeInUpOnMount, staggerContainerOnMount, staggerItem } from '../../motionPresets.js';
 import './SlotsManager.css';
 
 
@@ -33,8 +35,6 @@ function validate(form) {
   return '';
 }
 
-
-const selectStyle = { width: '100%', padding: '10px 12px', border: '1px solid #d3d9df', borderRadius: 6, fontSize: '1rem', background: '#fff' };
 
 function readableDate(date) {
   return date.toLocaleDateString('en-GB', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -255,8 +255,12 @@ export default function SlotsManager() {
   }
 
   return (
-    <section aria-labelledby="slots-title">
-      <h2 id="slots-title">Slots</h2>
+    <section aria-labelledby="slots-title" className="slots-manager">
+      <motion.div {...fadeInUpOnMount} className="slots-manager-heading">
+        <span className="slots-manager-eyebrow">STAFF MANAGEMENT / DINING ROOM</span>
+        <h2 id="slots-title">Slots</h2>
+        <p>Manage meal slots and table availability for the mountain hut.</p>
+      </motion.div>
 
       {loading && <p>Loading slots...</p>}
       {loadError && (
@@ -289,37 +293,42 @@ export default function SlotsManager() {
       )}
 
       {!loadError && visibleSlots.length > 0 && (
-        <div className="slot-calendar-days">
+        <motion.div {...staggerContainerOnMount} className="slot-calendar-days">
           {displayedDays.map((day) => {
             const key = dateKey(day);
             const daySlots = visibleSlots.filter((slot) => slot.date === key);
             return (
-              <section key={key} className="slot-calendar-day" aria-label={readableDate(day)}>
+              <motion.section
+                {...staggerItem}
+                key={key}
+                className="slot-calendar-day"
+                aria-label={readableDate(day)}
+              >
                 <h3 className="slot-calendar-day-heading">{readableDate(day)}</h3>
                 {daySlots.length === 0 ? (
                   <p className="slot-calendar-empty">No slots</p>
                 ) : (
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                  <div className="slot-table-wrap">
+                    <table className="slot-table">
                       <thead>
                         <tr>
                           {['Start', 'Duration (min)', 'Meal', 'Capacity', 'Status', 'Tables', ''].map((h) => (
-                            <th key={h} style={{ textAlign: 'left', padding: 8, borderBottom: '2px solid #ccc' }}>{h}</th>
+                            <th key={h}>{h}</th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
                         {daySlots.map((slot) => (
                           <tr key={slot.id}>
-                            <td style={{ padding: 8 }}>{String(slot.startTime).slice(0, 5)}</td>
-                            <td style={{ padding: 8 }}>{slot.duration}</td>
-                            <td style={{ padding: 8 }}>{slot.meal}</td>
-                            <td style={{ padding: 8 }}>{slot.totalCapacity}</td>
-                            <td style={{ padding: 8 }}>{slot.status}</td>
-                            <td style={{ padding: 8 }}>
+                            <td>{String(slot.startTime).slice(0, 5)}</td>
+                            <td>{slot.duration}</td>
+                            <td>{slot.meal}</td>
+                            <td>{slot.totalCapacity}</td>
+                            <td>{slot.status}</td>
+                            <td>
                               {(slot.tables || []).map((t) => t.tableNumber).join(', ') || '-'}
                             </td>
-                            <td style={{ padding: 8 }}>
+                            <td>
                               <button type="button" className="btn-edit" onClick={() => startEdit(slot)}>Edit</button>
                             </td>
                           </tr>
@@ -328,10 +337,10 @@ export default function SlotsManager() {
                     </table>
                   </div>
                 )}
-              </section>
+              </motion.section>
             );
           })}
-        </div>
+        </motion.div>
       )}
 
       {user?.role === 'EMPLOYEE' && <WeekCopyPanel slots={slots} onCopied={loadSlots} />}
@@ -353,13 +362,13 @@ export default function SlotsManager() {
           </div>
           <div className="field">
             <label htmlFor="slot-meal">Meal</label>
-            <select id="slot-meal" name="meal" value={form.meal} onChange={handleChange} style={selectStyle}>
+            <select id="slot-meal" name="meal" value={form.meal} onChange={handleChange}>
               {MEALS.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
           </div>
           <div className="field">
             <label htmlFor="slot-status">Status</label>
-            <select id="slot-status" name="status" value={form.status} onChange={handleChange} style={selectStyle}>
+            <select id="slot-status" name="status" value={form.status} onChange={handleChange}>
               {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
@@ -370,9 +379,9 @@ export default function SlotsManager() {
             <div className="slot-copy-tables-controls">
               <select
                 id="copy-source-slot"
+                className="slot-plain-select"
                 value={copySourceId}
                 onChange={(event) => setCopySourceId(event.target.value)}
-                style={selectStyle}
               >
                 <option value="">Select a slot…</option>
                 {copySourceOptions.map((slot) => (

@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import { api } from '../../api/client.js';
+import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from '../../motionPresets.js';
 
 const emptyForm = { tableNumber: '', seats: '' };
 
@@ -88,7 +90,7 @@ export default function TablesManager() {
 
   return (
     <section className="tables-manager">
-      <div className="tables-manager-heading">
+      <motion.div {...fadeInUpOnMount} className="tables-manager-heading">
         <div>
           <span className="tables-manager-eyebrow">STAFF MANAGEMENT / DINING ROOM</span>
           <h2>Tables</h2>
@@ -97,14 +99,14 @@ export default function TablesManager() {
         <span className="tables-manager-count">
           {tables.length} {tables.length === 1 ? 'table' : 'tables'}
         </span>
-      </div>
+      </motion.div>
 
       {loading && <p role="status">Loading tables...</p>}
 
       {!loading && (
-        <ul className="tables-manager-list">
+        <motion.ul {...staggerContainerOnMount} className="tables-manager-list">
           {tables.map((table) => (
-            <li key={table.id} className="tables-manager-card">
+            <motion.li {...staggerCard} key={table.id} className="tables-manager-card">
               <div className="tables-manager-card-info">
                 <span className="tables-manager-card-number">
                   {String(table.tableNumber).padStart(2, '0')}
@@ -132,14 +134,14 @@ export default function TablesManager() {
                   Delete
                 </button>
               </div>
-            </li>
+            </motion.li>
           ))}
           {tables.length === 0 && (
             <li className="tables-manager-empty">
               No tables yet. Add your first table below.
             </li>
           )}
-        </ul>
+        </motion.ul>
       )}
 
       <form className="tables-manager-form" onSubmit={handleSubmit}>

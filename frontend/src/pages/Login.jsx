@@ -89,7 +89,7 @@ export default function Login() {
           </p>
         </section>
 
-        <AuthLandscape gradientId="authSkyLogin" />
+        <AuthLandscape caption="Welcome back · ALPINE refuge" />
       </section>
     </div>
   );

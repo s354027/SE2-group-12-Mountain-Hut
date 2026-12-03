@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import AuthLandscape from '../components/AuthLandscape.jsx';
 
 export default function StaffRegister() {
   const { registerStaff } = useAuth();
@@ -55,103 +56,114 @@ export default function StaffRegister() {
   }
 
   return (
-    <section className="auth-card" style={{ maxWidth: '460px' }}>
-      <h1>Add Staff Member</h1>
-      <form onSubmit={handleSubmit}>
-        <div className="field">
-          <label htmlFor="firstName">Name *</label>
-          <input
-            id="firstName"
-            name="firstName"
-            type="text"
-            value={formData.firstName}
-            onChange={handleChange}
-            required
-          />
-        </div>
+    <div className="field-guide-search auth-page">
+      <section className="field-guide-hero">
+        <section className="auth-card">
+          <h1>Add Staff Member</h1>
+          <form onSubmit={handleSubmit}>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="firstName">Name *</label>
+                <input
+                  id="firstName"
+                  name="firstName"
+                  type="text"
+                  value={formData.firstName}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
 
-        <div className="field">
-          <label htmlFor="lastName">Last name *</label>
-          <input
-            id="lastName"
-            name="lastName"
-            type="text"
-            value={formData.lastName}
-            onChange={handleChange}
-            required
-          />
-        </div>
+              <div className="field">
+                <label htmlFor="lastName">Last name *</label>
+                <input
+                  id="lastName"
+                  name="lastName"
+                  type="text"
+                  value={formData.lastName}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+            </div>
 
-        <div className="field">
-          <label htmlFor="email">Email *</label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            value={formData.email}
-            onChange={handleChange}
-            required
-          />
-        </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="email">Email *</label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
 
-        <div className="field">
-          <label htmlFor="password">Password *</label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            minLength={6}
-            value={formData.password}
-            onChange={handleChange}
-            required
-          />
-        </div>
+              <div className="field">
+                <label htmlFor="phone">Phone number</label>
+                <input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  value={formData.phone}
+                  onChange={handleChange}
+                />
+              </div>
+            </div>
 
-        <div className="field">
-          <label htmlFor="confirmPassword">Confirm Password *</label>
-          <input
-            id="confirmPassword"
-            name="confirmPassword"
-            type="password"
-            minLength={6}
-            value={formData.confirmPassword}
-            onChange={handleChange}
-            required
-          />
-        </div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="password">Password *</label>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  minLength={6}
+                  value={formData.password}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
 
-        <div className="field">
-          <label htmlFor="phone">Phone number</label>
-          <input
-            id="phone"
-            name="phone"
-            type="tel"
-            value={formData.phone}
-            onChange={handleChange}
-          />
-        </div>
+              <div className="field">
+                <label htmlFor="confirmPassword">Confirm Password *</label>
+                <input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  minLength={6}
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                  required
+                />
+              </div>
+            </div>
 
-        <div className="field">
-          <label htmlFor="role">Role *</label>
-          <select
-            id="role"
-            name="role"
-            value={formData.role}
-            onChange={handleChange}
-            style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #d3d9df' }}
-          >
-            <option value="EMPLOYEE">Employee</option>
-            <option value="WARDEN">Warden</option>
-          </select>
-        </div>
+            <div className="field">
+              <label htmlFor="role">Role *</label>
+              <select
+                id="role"
+                name="role"
+                value={formData.role}
+                onChange={handleChange}
+              >
+                <option value="EMPLOYEE">Employee</option>
+                <option value="WARDEN">Warden</option>
+              </select>
+            </div>
 
-        {error && <p role="alert" className="form-error">{error}</p>}
-        {success && <p style={{ color: '#15803d', background: '#f0fdf4', border: '1px solid #bbf7d0', padding: '8px 12px', borderRadius: '6px', marginBottom: '16px', fontSize: '0.875rem' }}>{success}</p>}
+            {error && <p role="alert" className="form-error">{error}</p>}
+            {success && <p className="form-success">{success}</p>}
 
-        <button type="submit" className="btn-primary" disabled={submitting}>
-          {submitting ? 'Creation in progress...' : 'Create Staff User'}
-        </button>
-      </form>
-    </section>
+            <button type="submit" className="btn-primary" disabled={submitting}>
+              {submitting ? 'Creation in progress...' : 'Create Staff User'}
+            </button>
+          </form>
+        </section>
+
+        <AuthLandscape caption="New staff · ALPINE refuge" />
+      </section>
+    </div>
   );
 }

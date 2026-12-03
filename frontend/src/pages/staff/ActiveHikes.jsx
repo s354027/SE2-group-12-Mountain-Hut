@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { api } from "../../api/client.js";
+import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from "../../motionPresets.js";
 import "./ActiveHikes.css";
 
 const DUE_SOON_THRESHOLD_MS = 30 * 60 * 1000;
@@ -140,7 +142,7 @@ export default function ActiveHikes() {
 
   return (
     <section className="active-hikes-page">
-      <header className="active-hikes-heading">
+      <motion.header {...fadeInUpOnMount} className="active-hikes-heading">
         <div>
           <span className="active-hikes-eyebrow">STAFF MONITORING</span>
           <h1>Active hikes</h1>
@@ -154,7 +156,7 @@ export default function ActiveHikes() {
             {visibleHikes.length} {visibleHikes.length === 1 ? "hike" : "hikes"}
           </span>
         )}
-      </header>
+      </motion.header>
 
       {loading ? (
         <p className="active-hikes-message" role="status">
@@ -225,7 +227,7 @@ export default function ActiveHikes() {
             </div>
           ) : (
             <>
-              <ul className="active-hikes-list">
+              <motion.ul {...staggerContainerOnMount} className="active-hikes-list">
                 {pageHikes.map((hike) => {
                   const returnStatus = getReturnStatus(
                     hike.expectedReturnTime,
@@ -234,7 +236,10 @@ export default function ActiveHikes() {
 
                   return (
                     <li key={hike.id}>
-                      <article className="active-hike-card">
+                      <motion.article
+                        {...staggerCard}
+                        className="active-hike-card"
+                      >
                         <header className="active-hike-card-heading">
                           <div className="active-hike-identity">
                             <div className="active-hike-identity-label">
@@ -288,11 +293,11 @@ export default function ActiveHikes() {
                             <p>None specified.</p>
                           )}
                         </section>
-                      </article>
+                      </motion.article>
                     </li>
                   );
                 })}
-              </ul>
+              </motion.ul>
               {pageCount > 1 && (
                 <nav
                   className="active-hike-pagination"

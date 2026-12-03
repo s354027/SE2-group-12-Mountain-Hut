@@ -5,24 +5,22 @@
   color: var(--alpine-deep, #18382d);
 }
 
+/* Backdrop/scrim/copy mechanics come from the shared .photo-hero pattern
+   (styles.css); this just sizes the hero and lays out its flex row. */
+.my-hikes-hero {
+  margin-bottom: 28px;
+  padding: 36px;
+}
+
 .my-hikes-heading {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px 24px;
-  margin-bottom: 28px;
 }
-
-.my-hikes-eyebrow {
-  color: var(--alpine-clay, #b76f4d);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.my-hikes-heading h1 { margin: 8px 0; color: var(--alpine-deep, #18382d); }
-.my-hikes-heading p { margin: 0; color: var(--alpine-muted, #60746a); }
 
 .my-hikes-register {
   display: inline-flex;
@@ -138,4 +136,5 @@
   .my-hikes-page { padding-left: 16px; padding-right: 16px; }
   .my-hike-card, .my-hikes-state { padding: 18px; }
   .my-hike-times { grid-template-columns: 1fr; }
+  .my-hikes-hero { padding: 24px 20px; }
 }

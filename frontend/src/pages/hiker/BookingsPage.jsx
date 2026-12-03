@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { api } from "../../api/client.js";
 import { useAuth } from "../../auth/AuthContext.jsx";
+import { fadeInUpOnMount } from "../../motionPresets.js";
 
 import BookingsList from "../../components/BookingsList";
+import PhotoHeroBackdrop from "../../components/PhotoHeroBackdrop.jsx";
 
 export default function BookingsPage() {
   const { user } = useAuth();
@@ -47,10 +50,15 @@ export default function BookingsPage() {
 
   return (
     <section className="hiker-bookings">
-      <h1>Your Bookings</h1>
-      <p className="hiker-bookings-intro">
-        Manage your upcoming stays at the mountain hut
-      </p>
+      <motion.header {...fadeInUpOnMount} className="hiker-bookings-hero photo-hero">
+        <PhotoHeroBackdrop src="/images/hero-dining-room.jpg" />
+        <div className="photo-hero-copy">
+          <h1>Your Bookings</h1>
+          <p className="hiker-bookings-intro">
+            Manage your upcoming stays at the mountain hut
+          </p>
+        </div>
+      </motion.header>
       {loading ? (
         <div
           className="hiker-bookings-loading d-flex justify-content-start"

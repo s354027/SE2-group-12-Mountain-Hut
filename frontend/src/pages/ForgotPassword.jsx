@@ -86,7 +86,7 @@ export default function ForgotPassword() {
           </p>
         </section>
 
-        <AuthLandscape gradientId="authSkyForgotPassword" />
+        <AuthLandscape caption="Forgot password · ALPINE refuge" />
       </section>
     </div>
   );
