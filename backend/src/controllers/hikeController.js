@@ -1,4 +1,6 @@
-export function createHikeController({ Hike, User }) {
+import { Op, Transaction } from 'sequelize';
+
+export function createHikeController({ Hike, User, sequelize }) {
   /**
    * GET /api/hikes/active
    * Lists ongoing hikes (not yet returned), with the hiker's identity and
@@ -28,7 +30,7 @@ export function createHikeController({ Hike, User }) {
   /**
    * POST /api/hikes
    * Registers a new hike for the authenticated hiker. The departure must be
-   * in the future and the expected return must come after it (MH-107).
+   * in the future, come after it, and not overlap another ongoing hike (MH-107).
    */
   async function createHike(req, res) {
     const body = req.body;
@@ -45,12 +47,13 @@ export function createHikeController({ Hike, User }) {
       return res.status(400).json({ error: 'destination is required' });
     }
 
-    if (route !== null && typeof route !== 'string') {
+    if (route !== undefined && route !== null && typeof route !== 'string') {
       return res.status(400).json({ error: 'Invalid route' });
     }
 
-    // A whitespace-only route carries no information, same as omitting it.
-    const normalizedRoute = typeof route === 'string' && !route.trim() ? null : route;
+    const normalizedRoute = typeof route === 'string' && route.trim()
+      ? route.trim()
+      : null;
 
     if (!Array.isArray(waypoints) || waypoints.some(point => typeof point !== 'string' || !point.trim())) {
       return res.status(400).json({ error: 'waypoints must be an array of non-empty strings' });
@@ -76,14 +79,35 @@ export function createHikeController({ Hike, User }) {
     }
 
     try {
-      const hike = await Hike.create({
-        hikerId: req.session.user.id,
-        destination: destination.trim(),
-        route: normalizedRoute === null ? null : normalizedRoute.trim(),
-        waypoints: waypoints.map(point => point.trim()),
-        departureTime: departure,
-        expectedReturnTime: expectedReturn
-      });
+      const hike = await sequelize.transaction(
+        { type: Transaction.TYPES.IMMEDIATE },
+        async transaction => {
+          const overlappingHike = await Hike.findOne({
+            where: {
+              hikerId: req.session.user.id,
+              status: 'ONGOING',
+              departureTime: { [Op.lt]: expectedReturn },
+              expectedReturnTime: { [Op.gt]: departure }
+            },
+            transaction
+          });
+
+          if (overlappingHike) return null;
+
+          return Hike.create({
+            hikerId: req.session.user.id,
+            destination: destination.trim(),
+            route: normalizedRoute,
+            waypoints: waypoints.map(point => point.trim()),
+            departureTime: departure,
+            expectedReturnTime: expectedReturn
+          }, { transaction });
+        }
+      );
+
+      if (!hike) {
+        return res.status(409).json({ error: 'You already have a hike scheduled during this time' });
+      }
 
       return res.status(201).json(hike);
     } catch (err) {
