@@ -17,6 +17,26 @@ async function loginAsEmployee(page) {
     await expect(page).toHaveURL("/");
 }
 
+// Registers a fresh hiker with no hikes, so new hikes cannot overlap
+// the ongoing ones seeded for the demo hiker (MH-107).
+async function registerHiker(page, name, lastName) {
+    await page.goto("/register");
+
+    await page.getByLabel("Name *", { exact: true }).fill(name);
+    await page.getByLabel("Last name *", { exact: true }).fill(lastName);
+    await page.getByLabel("Email *", { exact: true })
+        .fill(`active.hiker.${Date.now()}@mountainhut.local`);
+    await page.getByLabel("Password *", { exact: true }).fill("Test123");
+    await page.getByLabel("Confirm Password *", { exact: true })
+        .fill("Test123");
+    await page.getByLabel("Phone number *", { exact: true })
+        .fill("3331234567");
+
+    await page.getByRole("button", { name: "Register" }).click();
+
+    await expect(page).toHaveURL("/");
+}
+
 test.describe("MH-21 - View active hikes", () => {
 
     test("employee can view active hikes and their information", async ({ page }) => {
@@ -101,29 +121,7 @@ test.describe("MH-21 - View active hikes", () => {
 
         try {
             // Register a second hiker.
-            await hikerPage.goto("/register");
-
-            await hikerPage.getByLabel("Name *", { exact: true })
-                .fill("Mountain");
-
-            await hikerPage.getByLabel("Last name *", { exact: true })
-                .fill("Hiker");
-
-            await hikerPage.getByLabel("Email *", { exact: true })
-                .fill(`active.hiker.${Date.now()}@mountainhut.local`);
-
-            await hikerPage.getByLabel("Password *", { exact: true })
-                .fill("Test123");
-
-            await hikerPage.getByLabel("Confirm Password *", { exact: true })
-                .fill("Test123");
-
-            await hikerPage.getByLabel("Phone number *", { exact: true })
-                .fill("3331234567");
-
-            await hikerPage.getByRole("button", { name: "Register" }).click();
-
-            await expect(hikerPage).toHaveURL("/");
+            await registerHiker(hikerPage, "Mountain", "Hiker");
 
             // Prepare a new hike through the real backend.
             const departureTime = new Date(Date.now() + 60 * 60 * 1000);
@@ -223,19 +221,9 @@ test.describe("MH-21 - View active hikes", () => {
         let hikeId;
 
         try {
-            // Login as a hiker.
-            await hikerPage.goto("/login");
-
-            await hikerPage.getByLabel("Email")
-                .fill("hiker.demo@mountainhut.local");
-
-            await hikerPage.getByLabel("Password", { exact: true })
-                .fill("DemoHiker123");
-
-            await hikerPage.getByRole("button", { name: "Login" })
-                .click();
-
-            await expect(hikerPage).toHaveURL("/");
+            // Use a hiker without ongoing hikes: the demo hiker's seeded
+            // hikes would overlap the new one and be rejected with 409.
+            await registerHiker(hikerPage, "Completed", "Hiker");
 
             // Register a new hike.
             const response = await hikerPage.request.post("/api/hikes", {
