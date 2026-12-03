@@ -4,9 +4,9 @@ import { requireRole } from '../middleware/requireRole.js';
 import { requirePasswordChanged } from '../middleware/requirePasswordChanged.js';
 import { createHikeController } from '../controllers/hikeController.js';
 
-export function createHikeRouter({ Hike, User }) {
+export function createHikeRouter({ Hike, User, sequelize }) {
   const router = Router();
-  const { getActiveHikes, createHike, getMyHikes, closeHike } = createHikeController({ Hike, User });
+  const { getActiveHikes, createHike, getMyHikes, closeHike } = createHikeController({ Hike, User, sequelize });
 
   // Every hike route requires a logged-in user; the role checks below
   // narrow down which role can reach each one.

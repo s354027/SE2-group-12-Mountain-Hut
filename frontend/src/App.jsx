@@ -18,6 +18,7 @@ import ChangePassword from "./pages/ChangePassword.jsx";
 import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ResetPassword from "./pages/ResetPassword.jsx";
 import ActiveHikes from "./pages/staff/ActiveHikes.jsx";
+import RegisterHike from "./pages/hiker/RegisterHike.jsx";
 
 // One route per page. Each person fills in "their" page (see README).
 export default function App() {
@@ -42,7 +43,8 @@ export default function App() {
         <Route element={<ProtectedRoute roles={["HIKER"]} />}>
           <Route path="/booking" element={<Booking />} />
           <Route path="/bookings" element={<BookingsPage />} />
-          <Route path="/hikes" element={<MyHikes registrationAvailable={false} />} />
+          <Route path="/hikes" element={<MyHikes registrationAvailable={true} />} />
+          <Route path="/hikes/new" element={<RegisterHike />} />
         </Route>
 
         {/* hut staff only */}
