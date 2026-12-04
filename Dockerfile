@@ -6,7 +6,8 @@ FROM node:22-trixie-slim AS frontend-build
 WORKDIR /frontend
 
 COPY frontend/package*.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
+RUN npm rebuild esbuild
 
 COPY frontend/ ./
 RUN npm run build
@@ -26,7 +27,8 @@ FROM node:22-trixie-slim AS application
 WORKDIR /app
 
 COPY backend/package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
+RUN npm rebuild bcrypt sqlite3
 
 COPY backend/ ./
 
