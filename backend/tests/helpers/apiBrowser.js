@@ -5,13 +5,14 @@ export function createBrowser(baseUrl) {
   let cookie = '';
 
   return async function request(method, path, body) {
+    const hasBody = body !== undefined;
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
         ...(cookie ? { Cookie: cookie } : {})
       },
-      body: body ? JSON.stringify(body) : undefined
+      body: hasBody ? JSON.stringify(body) : undefined
     });
 
     const setCookies = response.headers.getSetCookie();
