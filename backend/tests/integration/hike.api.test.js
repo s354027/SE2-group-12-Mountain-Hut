@@ -100,6 +100,618 @@ afterAll(async () => {
   rmSync(tempDir, { recursive: true, force: true });
 });
 
+describe("POST /api/hikes", () => {
+
+    function validHikeBody(overrides = {}) {
+        return {
+            destination: "Rifugio Quintino Sella",
+            route: "Via the Chiaretto lake",
+            waypoints: ["Lago Grande di Viso", "Viso Mozzo"],
+            ...hikeTimes(2, 6),
+            ...overrides
+        };
+    }
+
+    // Verifies successful hike registration and database persistence.
+    it("registers a hike and persists all its information", async () => {
+        const browser = await loginAs(users.hiker);
+        const body = validHikeBody();
+
+        const response = await browser("POST", "/api/hikes", body);
+
+        expect(response.status).toBe(201);
+
+        expect(response.data).toMatchObject({
+            hikerId: users.hiker.id,
+            destination: body.destination,
+            route: body.route,
+            waypoints: body.waypoints,
+            departureTime: body.departureTime.toISOString(),
+            expectedReturnTime: body.expectedReturnTime.toISOString(),
+            status: "ONGOING"
+        });
+
+        // Retrieve the registered hike from the real database.
+        const persistedHike = await models.Hike.findByPk(
+            response.data.id
+        );
+
+        expect(persistedHike).not.toBeNull();
+
+        expect(persistedHike.toJSON()).toMatchObject({
+            hikerId: users.hiker.id,
+            destination: body.destination,
+            route: body.route,
+            waypoints: body.waypoints,
+            departureTime: body.departureTime,
+            expectedReturnTime: body.expectedReturnTime,
+            status: "ONGOING"
+        });
+
+        expect(await models.Hike.count()).toBe(1);
+    });
+
+    // Verifies that a hike can be registered without optional information.
+    it("registers a hike without route and waypoints", async () => {
+        const browser = await loginAs(users.hiker);
+
+        const body = {
+            destination: "Monte Viso",
+            ...hikeTimes(2, 6)
+        };
+
+        const response = await browser("POST", "/api/hikes", body);
+
+        expect(response.status).toBe(201);
+
+        expect(response.data).toMatchObject({
+            hikerId: users.hiker.id,
+            destination: body.destination,
+            route: null,
+            waypoints: [],
+            status: "ONGOING"
+        });
+
+        const persistedHike = await models.Hike.findByPk(
+            response.data.id
+        );
+
+        expect(persistedHike).not.toBeNull();
+        expect(persistedHike.route).toBeNull();
+        expect(persistedHike.waypoints).toEqual([]);
+
+        expect(await models.Hike.count()).toBe(1);
+    });
+
+    // Ensures that ownership and initial status cannot be manipulated.
+    it("ignores client-provided hikerId and status", async () => {
+        const browser = await loginAs(users.hiker);
+
+        const body = validHikeBody({
+            hikerId: users.otherHiker.id,
+            status: "RETURNED"
+        });
+
+        const response = await browser("POST", "/api/hikes", body);
+
+        expect(response.status).toBe(201);
+
+        expect(response.data.hikerId).toBe(users.hiker.id);
+        expect(response.data.status).toBe("ONGOING");
+
+        const persistedHike = await models.Hike.findByPk(
+            response.data.id
+        );
+
+        expect(persistedHike).not.toBeNull();
+        expect(persistedHike.hikerId).toBe(users.hiker.id);
+        expect(persistedHike.status).toBe("ONGOING");
+
+        expect(await models.Hike.count({
+            where: { hikerId: users.otherHiker.id }
+        })).toBe(0);
+
+        expect(await models.Hike.count()).toBe(1);
+    });
+
+    // Rejects hike registrations with missing mandatory information.
+    it.each([
+        ["destination", "destination is required"],
+        ["departureTime", "departureTime must be a valid date"],
+        ["expectedReturnTime", "expectedReturnTime must be a valid date"]
+    ])(
+        "rejects hike registration without %s",
+        async (field, expectedError) => {
+            const browser = await loginAs(users.hiker);
+
+            const body = validHikeBody();
+            delete body[field];
+
+            const response = await browser("POST", "/api/hikes", body);
+
+            expect(response.status).toBe(400);
+
+            expect(response.data).toEqual({
+                error: expectedError
+            });
+
+            expect(await models.Hike.count()).toBe(0);
+        }
+    );
+
+    // Rejects invalid hike information without persisting any data.
+    it.each([
+        ["destination", "", "destination is required"],
+        ["destination", "   ", "destination is required"],
+        ["destination", 123, "destination is required"],
+        ["route", 123, "Invalid route"],
+        ["waypoints", "Monte Viso", "waypoints must be an array of non-empty strings"],
+        ["waypoints", [123], "waypoints must be an array of non-empty strings"],
+        ["waypoints", [""], "waypoints must be an array of non-empty strings"],
+        ["waypoints", ["   "], "waypoints must be an array of non-empty strings"]
+    ])(
+        "rejects invalid %s value (%j)",
+        async (field, value, expectedError) => {
+            const browser = await loginAs(users.hiker);
+
+            const body = validHikeBody({
+                [field]: value
+            });
+
+            const response = await browser("POST", "/api/hikes", body);
+
+            expect(response.status).toBe(400);
+
+            expect(response.data).toEqual({
+                error: expectedError
+            });
+
+            expect(await models.Hike.count()).toBe(0);
+        }
+    );
+
+    // Verifies that hike information is normalized before being persisted.
+    it("trims destination, route and waypoints before persistence", async () => {
+        const browser = await loginAs(users.hiker);
+
+        const body = validHikeBody({
+            destination: "  Monte Viso  ",
+            route: "  Via the Chiaretto lake  ",
+            waypoints: ["  Viso Mozzo  ", "  Lago Grande di Viso  "]
+        });
+
+        const response = await browser("POST", "/api/hikes", body);
+
+        expect(response.status).toBe(201);
+
+        const expectedInformation = {
+            destination: "Monte Viso",
+            route: "Via the Chiaretto lake",
+            waypoints: ["Viso Mozzo", "Lago Grande di Viso"]
+        };
+
+        expect(response.data).toMatchObject(expectedInformation);
+
+        const persistedHike = await models.Hike.findByPk(
+            response.data.id
+        );
+
+        expect(persistedHike).not.toBeNull();
+
+        expect(persistedHike.toJSON()).toMatchObject(expectedInformation);
+
+        expect(await models.Hike.count()).toBe(1);
+    });
+
+    // Rejects invalid hike dates and chronological inconsistencies.
+    it.each([
+        [
+            "invalid departure date",
+            () => ({ departureTime: "invalid-date" }),
+            "departureTime must be a valid date"
+        ],
+        [
+            "invalid expected return date",
+            () => ({ expectedReturnTime: "invalid-date" }),
+            "expectedReturnTime must be a valid date"
+        ],
+        [
+            "departure in the past",
+            () => hikeTimes(-2, 6),
+            "departureTime must be in the future"
+        ],
+        [
+            "return before departure",
+            () => hikeTimes(6, 2),
+            "expectedReturnTime must be after departureTime"
+        ],
+        [
+            "return equal to departure",
+            () => hikeTimes(2, 2),
+            "expectedReturnTime must be after departureTime"
+        ]
+    ])(
+        "rejects hike registration with %s",
+        async (_scenario, overrides, expectedError) => {
+            const browser = await loginAs(users.hiker);
+
+            const body = validHikeBody(overrides());
+
+            const response = await browser("POST", "/api/hikes", body);
+
+            expect(response.status).toBe(400);
+
+            expect(response.data).toEqual({
+                error: expectedError
+            });
+
+            expect(await models.Hike.count()).toBe(0);
+        }
+    );
+
+    // Rejects all types of overlapping hikes for the same hiker.
+    it.each([
+        ["partial overlap at the beginning", -1, 1],
+        ["partial overlap at the end", 3, 5],
+        ["fully contained interval", 1, 3],
+        ["fully containing interval", -1, 5],
+        ["identical interval", 0, 4]
+    ])(
+        "rejects hike registration with %s",
+        async (_scenario, startOffset, endOffset) => {
+            const browser = await loginAs(users.hiker);
+
+            const firstBody = validHikeBody();
+
+            const firstResponse = await browser(
+                "POST", "/api/hikes", firstBody
+            );
+
+            expect(firstResponse.status).toBe(201);
+
+            const start = firstBody.departureTime.getTime();
+            const hour = 60 * 60 * 1000;
+
+            const secondBody = validHikeBody({
+                destination: "Monte Viso",
+                departureTime: new Date(start + startOffset * hour),
+                expectedReturnTime: new Date(start + endOffset * hour)
+            });
+
+            const secondResponse = await browser(
+                "POST", "/api/hikes", secondBody
+            );
+
+            expect(secondResponse.status).toBe(409);
+
+            expect(secondResponse.data).toEqual({
+                error: "You already have a hike scheduled during this time"
+            });
+
+            // Only the original hike must remain in the database.
+            expect(await models.Hike.count()).toBe(1);
+
+            const persistedHike = await models.Hike.findByPk(
+                firstResponse.data.id
+            );
+
+            expect(persistedHike).not.toBeNull();
+
+            expect(persistedHike.toJSON()).toMatchObject({
+                destination: firstBody.destination,
+                departureTime: firstBody.departureTime,
+                expectedReturnTime: firstBody.expectedReturnTime,
+                status: "ONGOING"
+            });
+        }
+    );
+
+    // Allows non-overlapping and adjacent hikes for the same hiker.
+    it.each([
+        ["before the existing hike", -2, -1],
+        ["after the existing hike", 5, 6],
+        ["ending exactly when the existing hike starts", -1, 0],
+        ["starting exactly when the existing hike ends", 4, 5]
+    ])(
+        "allows hike registration %s",
+        async (_scenario, startOffset, endOffset) => {
+            const browser = await loginAs(users.hiker);
+
+            const firstBody = validHikeBody(hikeTimes(4, 8));
+
+            const firstResponse = await browser(
+                "POST", "/api/hikes", firstBody
+            );
+
+            expect(firstResponse.status).toBe(201);
+
+            const start = firstBody.departureTime.getTime();
+            const hour = 60 * 60 * 1000;
+
+            const secondBody = validHikeBody({
+                destination: "Monte Viso",
+                departureTime: new Date(start + startOffset * hour),
+                expectedReturnTime: new Date(start + endOffset * hour)
+            });
+
+            const secondResponse = await browser(
+                "POST", "/api/hikes", secondBody
+            );
+
+            expect(secondResponse.status).toBe(201);
+            expect(secondResponse.data.id).not.toBe(firstResponse.data.id);
+
+            const persistedHike = await models.Hike.findByPk(
+                secondResponse.data.id
+            );
+
+            expect(persistedHike).not.toBeNull();
+
+            expect(persistedHike.toJSON()).toMatchObject({
+                hikerId: users.hiker.id,
+                destination: secondBody.destination,
+                departureTime: secondBody.departureTime,
+                expectedReturnTime: secondBody.expectedReturnTime,
+                status: "ONGOING"
+            });
+
+            expect(await models.Hike.count({
+                where: { hikerId: users.hiker.id }
+            })).toBe(2);
+
+            expect(await models.Hike.count()).toBe(2);
+        }
+    );
+
+    // Allows different hikers to register hikes during the same time interval.
+    it("allows overlapping hikes belonging to different hikers", async () => {
+        const firstBrowser = await loginAs(users.hiker);
+        const secondBrowser = await loginAs(users.otherHiker);
+
+        const body = validHikeBody();
+
+        const firstResponse = await firstBrowser(
+            "POST", "/api/hikes", body
+        );
+
+        expect(firstResponse.status).toBe(201);
+
+        const secondResponse = await secondBrowser(
+            "POST", "/api/hikes", body
+        );
+
+        expect(secondResponse.status).toBe(201);
+
+        expect(firstResponse.data.hikerId).toBe(users.hiker.id);
+        expect(secondResponse.data.hikerId).toBe(users.otherHiker.id);
+
+        expect(secondResponse.data.id).not.toBe(firstResponse.data.id);
+
+        const persistedHikes = await models.Hike.findAll();
+
+        expect(persistedHikes).toHaveLength(2);
+
+        expect(persistedHikes.map(hike => hike.toJSON()))
+            .toEqual(expect.arrayContaining([
+                expect.objectContaining({
+                    hikerId: users.hiker.id,
+                    departureTime: body.departureTime,
+                    expectedReturnTime: body.expectedReturnTime,
+                    status: "ONGOING"
+                }),
+                expect.objectContaining({
+                    hikerId: users.otherHiker.id,
+                    departureTime: body.departureTime,
+                    expectedReturnTime: body.expectedReturnTime,
+                    status: "ONGOING"
+                })
+            ]));
+    });
+
+    // Allows new hikes to overlap previously completed hikes.
+    it("allows overlapping hikes when the previous hike is completed", async () => {
+        const browser = await loginAs(users.hiker);
+
+        const body = validHikeBody();
+
+        // Register the first hike.
+        const firstResponse = await browser(
+            "POST", "/api/hikes", body
+        );
+
+        expect(firstResponse.status).toBe(201);
+
+        // Confirm safe arrival.
+        const closeResponse = await browser(
+            "PATCH", `/api/hikes/${firstResponse.data.id}/close`
+        );
+
+        expect(closeResponse.status).toBe(200);
+        expect(closeResponse.data.status).toBe("RETURNED");
+
+        // Register another hike during the same time interval.
+        const secondResponse = await browser(
+            "POST", "/api/hikes", body
+        );
+
+        expect(secondResponse.status).toBe(201);
+        expect(secondResponse.data.status).toBe("ONGOING");
+
+        expect(secondResponse.data.id).not.toBe(firstResponse.data.id);
+
+        // Verify that both hikes are correctly persisted.
+        const completedHike = await models.Hike.findByPk(
+            firstResponse.data.id
+        );
+
+        const newHike = await models.Hike.findByPk(
+            secondResponse.data.id
+        );
+
+        expect(completedHike.status).toBe("RETURNED");
+
+        expect(newHike.toJSON()).toMatchObject({
+            hikerId: users.hiker.id,
+            departureTime: body.departureTime,
+            expectedReturnTime: body.expectedReturnTime,
+            status: "ONGOING"
+        });
+
+        expect(await models.Hike.count()).toBe(2);
+
+        expect(await models.Hike.count({
+            where: {
+                hikerId: users.hiker.id,
+                status: "ONGOING"
+            }
+        })).toBe(1);
+    });
+
+    // Prevents concurrent requests from registering overlapping hikes.
+    it("allows only one concurrent overlapping hike registration", async () => {
+        const firstBrowser = await loginAs(users.hiker);
+        const secondBrowser = await loginAs(users.hiker);
+
+        const body = validHikeBody();
+
+        const [firstResponse, secondResponse] = await Promise.all([
+            firstBrowser("POST", "/api/hikes", body),
+            secondBrowser("POST", "/api/hikes", body)
+        ]);
+
+        const responses = [firstResponse, secondResponse];
+
+        expect(responses.map(response => response.status).sort())
+            .toEqual([201, 409]);
+
+        const successResponse = responses.find(
+            response => response.status === 201
+        );
+
+        const conflictResponse = responses.find(
+            response => response.status === 409
+        );
+
+        expect(conflictResponse.data).toEqual({
+            error: "You already have a hike scheduled during this time"
+        });
+
+        // Only one hike must have been persisted.
+        expect(await models.Hike.count()).toBe(1);
+
+        const persistedHike = await models.Hike.findByPk(
+            successResponse.data.id
+        );
+
+        expect(persistedHike).not.toBeNull();
+
+        expect(persistedHike.toJSON()).toMatchObject({
+            hikerId: users.hiker.id,
+            destination: body.destination,
+            departureTime: body.departureTime,
+            expectedReturnTime: body.expectedReturnTime,
+            status: "ONGOING"
+        });
+    });
+
+    // Prevents unauthenticated users from registering hikes.
+    it("rejects unauthenticated hike registrations", async () => {
+        const browser = createBrowser(baseUrl);
+
+        const response = await browser(
+            "POST", "/api/hikes", validHikeBody()
+        );
+
+        expect(response.status).toBe(401);
+
+        expect(response.data).toEqual({
+            error: "Unauthorized: Authentication required"
+        });
+
+        expect(await models.Hike.count()).toBe(0);
+    });
+
+    // Prevents staff members from registering hikes.
+    it.each(["employee", "warden"])(
+        "rejects hike registrations by %s",
+        async (role) => {
+            const browser = await loginAs(users[role]);
+
+            const response = await browser(
+                "POST", "/api/hikes", validHikeBody()
+            );
+
+            expect(response.status).toBe(403);
+
+            expect(response.data).toEqual({
+                error: "Forbidden: Insufficient permissions"
+            });
+
+            expect(await models.Hike.count()).toBe(0);
+        }
+    );
+
+    // Prevents registration before a mandatory password change.
+    it("rejects hike registration when a password change is required", async () => {
+        const browser = await loginAs(users.pendingHiker);
+
+        const response = await browser(
+            "POST", "/api/hikes", validHikeBody()
+        );
+
+        expect(response.status).toBe(403);
+
+        expect(response.data).toEqual({
+            error: "You must change your password before continuing",
+            code: "PASSWORD_CHANGE_REQUIRED"
+        });
+
+        expect(await models.Hike.count()).toBe(0);
+    });
+
+    // Ensures registered hikes can only be retrieved by their respective owners.
+    it("allows hikers to retrieve their own registered hikes", async () => {
+        const firstBrowser = await loginAs(users.hiker);
+        const secondBrowser = await loginAs(users.otherHiker);
+
+        const firstBody = validHikeBody();
+
+        const secondBody = validHikeBody({
+            destination: "Monte Viso"
+        });
+
+        const firstResponse = await firstBrowser(
+            "POST", "/api/hikes", firstBody
+        );
+
+        const secondResponse = await secondBrowser(
+            "POST", "/api/hikes", secondBody
+        );
+
+        expect(firstResponse.status).toBe(201);
+        expect(secondResponse.status).toBe(201);
+
+        const firstHikes = await firstBrowser(
+            "GET", "/api/hikes/mine"
+        );
+
+        const secondHikes = await secondBrowser(
+            "GET", "/api/hikes/mine"
+        );
+
+        expect(firstHikes.status).toBe(200);
+        expect(secondHikes.status).toBe(200);
+
+        expect(firstHikes.data).toHaveLength(1);
+        expect(secondHikes.data).toHaveLength(1);
+
+        expect(firstHikes.data[0]).toEqual(firstResponse.data);
+        expect(secondHikes.data[0]).toEqual(secondResponse.data);
+
+        expect(await models.Hike.count()).toBe(2);
+    });
+});
+
 describe("PATCH /api/hikes/:id/close", () => {
   it("requires an authenticated hiker", async () => {
     const hike = await createHike(users.hiker.id);
