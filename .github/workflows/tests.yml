@@ -50,10 +50,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
   e2e-tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     env:
       DB_PATH: ${{ github.workspace }}/backend/data/e2e.sqlite
@@ -95,12 +91,12 @@ jobs:
         run: npx --no playwright install --with-deps chromium
 
       - name: Run E2E tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        run: npm run test:e2e
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report
           path: playwright-report/
           if-no-files-found: ignore
