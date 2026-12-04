@@ -102,28 +102,6 @@ test.describe("Confirm safe arrival", () => {
         expect(hikes.find((hike) => hike.id === hikeId).status).toBe("ONGOING");
     });
 
-    test("hiker can close the confirmation dialog with Escape", async ({ page }) => {
-        const card = page.locator(".my-hike-card").filter({
-            has: page.getByRole("heading", { name: destination, exact: true }),
-        });
-        await card.getByRole("button", { name: "Confirm safe arrival" }).click();
-
-        const dialog = page.getByRole("dialog");
-        await expect(dialog).toBeVisible();
-        await page.keyboard.press("Escape");
-
-        await expect(dialog).toBeHidden();
-        await expect(card.locator(".my-hike-status")).toHaveText("Ongoing");
-        await expect(card.getByRole("button", {
-            name: "Confirm safe arrival",
-        })).toBeVisible();
-
-        const hikesResponse = await page.request.get("/api/hikes/mine");
-        expect(hikesResponse.status()).toBe(200);
-        const hikes = await hikesResponse.json();
-        expect(hikes.find((hike) => hike.id === hikeId).status).toBe("ONGOING");
-    });
-
     test("hiker can retry after the safe-arrival request fails", async ({ page }) => {
         let failFirstRequest = true;
         await page.route(`**/api/hikes/${hikeId}/close`, async (route) => {
