@@ -5,11 +5,15 @@ FROM node:22-trixie-slim AS frontend-build
 
 WORKDIR /frontend
 
-COPY frontend/package*.json ./
+RUN chown node:node /frontend
+
+USER node
+
+COPY --chown=node:node frontend/package*.json ./
 RUN npm ci --ignore-scripts
 RUN npm rebuild esbuild
 
-COPY frontend/ ./
+COPY --chown=node:node frontend/ ./
 RUN npm run build
 
 
@@ -50,6 +54,10 @@ ENV SMTP_PORT=1025
 
 ENV MP_MAX_MESSAGES=5000
 ENV MP_DATABASE=/app/data/mailpit.db
+
+RUN mkdir -p /app/data && chown node:node /app/data
+
+USER node
 
 EXPOSE 3000
 EXPOSE 8025
