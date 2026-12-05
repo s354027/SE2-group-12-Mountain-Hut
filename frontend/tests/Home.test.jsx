@@ -58,26 +58,29 @@ test('employee sees a slot-management homepage', async () => {
   stubSession({ id: 2, role: 'EMPLOYEE' });
   renderHome();
 
-  await screen.findByRole('heading', { name: 'Manage today’s slots and tables' });
+  await screen.findByRole('heading', { name: 'Manage hut operations' });
   const main = screen.getByRole('main');
-  expect(within(main).getByRole('link', { name: /manage slots/i })).toHaveAttribute(
-    'href',
-    '/staff/slots',
-  );
+  expect(
+    within(main).getByRole('link', { name: /manage slots/i }),
+  ).toHaveAttribute('href', '/staff/slots');
+  expect(
+    within(main).getByRole('link', { name: /^01 Slots\b/i }),
+  ).toHaveAttribute('href', '/staff/slots');
 });
 
 test('warden sees the warden homepage, linking to slot management', async () => {
   stubSession({ id: 3, role: 'WARDEN' });
   renderHome();
 
-  await screen.findByRole('heading', { name: 'Run the hut, from slots to staff' });
+  await screen.findByRole('heading', { name: 'Monitor hut operations' });
   const main = screen.getByRole('main');
-  expect(within(main).getByRole('link', { name: /manage slots/i })).toHaveAttribute(
-    'href',
-    '/staff/slots',
-  );
-  expect(within(main).getByRole('link', { name: /add new staff/i })).toHaveAttribute(
-    'href',
-    '/admin/staff/new',
-  );
+  expect(
+    within(main).getByRole('link', { name: /manage slots/i }),
+  ).toHaveAttribute('href', '/staff/slots');
+  expect(
+    within(main).getByRole('link', { name: /^01 Slots\b/i }),
+  ).toHaveAttribute('href', '/staff/slots');
+  expect(
+    within(main).getByRole('link', { name: /add new staff/i }),
+  ).toHaveAttribute('href', '/admin/staff/new');
 });

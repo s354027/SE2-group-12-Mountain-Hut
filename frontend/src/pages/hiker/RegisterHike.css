@@ -1,0 +1,147 @@
+.back-button-container {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+  position: absolute;
+  top: -8px;
+  left: 0;
+  right: 0;
+  z-index: 1;
+}
+
+.register-hikes-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) 24px;
+  color: var(--alpine-deep, #18382d);
+  position: relative;
+}
+
+.register-hikes-hero {
+  margin-bottom: 28px;
+  padding: 36px;
+}
+
+.register-hikes-heading {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+}
+
+.register-hike-form {
+  display: grid;
+  gap: 1rem;
+  width: 100%;
+  margin: 1.25rem 0;
+  padding: 1.5rem;
+  border: 1px solid #d8e2d9;
+  border-radius: 16px;
+  background: #fffefa;
+}
+
+.register-hike-field {
+  min-width: 0;
+}
+
+.register-hike-field .form-label {
+  color: var(--alpine-deep, #18382d);
+  font-weight: 600;
+}
+
+.register-hike-field input,
+.register-hike-field textarea {
+  min-width: 0;
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #cbd9cf;
+  border-radius: 9px;
+  background-color: #fff;
+}
+
+.register-hike-field select {
+  min-width: 0;
+  width: 100%;
+  padding: 0.75rem 2.5rem 0.75rem 0.75rem;
+  border: 1px solid #cbd9cf;
+  border-radius: 9px;
+  background-color: #fff;
+}
+
+.register-hike-preset-note {
+  margin: 8px 0 0;
+  color: var(--alpine-muted, #60746a);
+  font-size: 0.88rem;
+}
+
+.register-hike-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.register-hike-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.register-hike-actions .btn-primary {
+  width: auto;
+}
+
+.btn.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid var(--alpine-line, #dedfd5);
+  border-radius: 999px;
+  background-color: #fffefa;
+  color: var(--alpine-forest, #244c3d);
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.btn.back-button:hover {
+  border-color: var(--alpine-forest, #244c3d);
+  background-color: #e8eee8;
+  color: var(--alpine-deep, #18382d);
+}
+
+.btn.back-button:focus-visible {
+  outline: 3px solid var(--alpine-clay, #b76f4d);
+  outline-offset: 3px;
+}
+
+.back-arrow {
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+@media (max-width: 560px) {
+  .register-hikes-page {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .back-button-container {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .register-hike-form {
+    padding: 1rem;
+  }
+
+  .register-hike-times {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,150 @@
+/* Public meal details — match the Alpine styling of the staff Menus page. */
+.meals-page {
+  --meals-lunch-bg: #fff3d6;
+  --meals-lunch-fg: #8a5a00;
+  --meals-dinner-bg: #e6ebf7;
+  --meals-dinner-fg: #2f4677;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) 24px;
+  color: var(--alpine-deep, #18382d);
+}
+
+/* Photo hero, replacing the plain text intro. Backdrop/scrim/copy mechanics
+   come from the shared .photo-hero pattern (styles.css); this just sizes it. */
+.meals-hero {
+  display: flex;
+  align-items: flex-end;
+  min-height: 260px;
+  margin-bottom: 28px;
+  padding: 36px;
+}
+
+/* Compact day toolbar, matching the staff week navigation. */
+.meals-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  margin-bottom: 20px;
+}
+.meals-day-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.meals-pill {
+  min-height: 38px;
+  min-width: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--alpine-line, #dedfd5);
+  border-radius: 999px;
+  background: #fffefa;
+  color: var(--alpine-muted, #60746a);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.meals-arrow { padding: 8px; width: 38px; }
+.meals-pill:hover { background: #f7f6f1; color: var(--alpine-deep, #18382d); border-color: #aeb8af; }
+.meals-pill[aria-pressed="true"] { border-color: var(--alpine-deep, #18382d); background: #e8eee8; color: var(--alpine-deep, #18382d); }
+.meals-date-input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--alpine-line, #dedfd5);
+  border-radius: 999px;
+  background: #fffefa;
+  color: var(--alpine-deep, #18382d);
+  font: inherit;
+  font-size: 0.84rem;
+}
+.meals-pill:focus-visible, .meals-date-input:focus-visible {
+  outline: 3px solid var(--alpine-clay, #b76f4d);
+  outline-offset: 3px;
+}
+
+/* Same card and meal icon treatments as the staff calendar. */
+.meals-results h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--alpine-deep, #18382d);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.meals-results h2 i { color: var(--alpine-clay, #b76f4d); }
+.meals-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.meals-card, .meals-state {
+  min-width: 0;
+  padding: 18px 20px;
+  background: #fffefa;
+  border: 1px solid var(--alpine-line, #dedfd5);
+  border-radius: 14px;
+}
+.meals-card { box-shadow: var(--alpine-shadow, 0 16px 48px rgba(32, 55, 43, 0.07)); }
+.meals-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.meals-meal-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 1.1rem;
+}
+.meals-meal-icon--lunch { background: var(--meals-lunch-bg); color: var(--meals-lunch-fg); }
+.meals-meal-icon--dinner { background: var(--meals-dinner-bg); color: var(--meals-dinner-fg); }
+.meals-card-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.meals-card h3 { margin: 0; color: var(--alpine-deep, #18382d); font-size: 1.05rem; font-weight: 700; }
+.meals-time {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--alpine-muted, #60746a);
+  font-size: 0.88rem;
+}
+.meals-menu-list { list-style: none; margin: 0; padding: 0; }
+.meals-menu { border-top: 1px solid var(--alpine-line, #dedfd5); padding: 14px 0; }
+.meals-menu:last-child { padding-bottom: 0; }
+.meals-menu-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.meals-menu h4 { font-size: 1rem; font-weight: 700; margin: 0; }
+.meals-price { font-weight: 700; font-variant-numeric: tabular-nums; }
+.meals-description { margin: 10px 0 0; overflow-wrap: anywhere; color: var(--alpine-ink, #25332d); }
+.meals-muted, .meals-state { color: var(--alpine-muted, #60746a); margin: 0; line-height: 1.6; }
+.meals-price-note { font-size: 0.85rem; }
+.meals-error { color: #8d2927; border-color: #b94a48; }
+.meals-empty-menu {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  background: #f4f6f1;
+  border-radius: 8px;
+  color: var(--alpine-muted, #60746a);
+  font-size: 0.95rem;
+  font-style: italic;
+}
+.meals-error p { margin: 0; }
+@media (max-width: 640px) {
+  .meals-grid { grid-template-columns: 1fr; }
+  .meals-page { padding: 24px 16px; }
+  .meals-card, .meals-state { padding: 16px; }
+  .meals-hero { min-height: 200px; padding: 24px 20px; }
+}

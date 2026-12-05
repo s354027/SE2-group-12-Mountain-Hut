@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { Op } from "sequelize";
 import { createTableController } from "../../src/controllers/tableController.js";
 
 const { findAll, findOne, create, findByPk, slotTableCount, bookingTableCount } =
@@ -29,6 +30,30 @@ const { getTables, createTable, updateTable, deleteTable } = createTableControll
   SlotTable: { count: slotTableCount },
   BookingTable: { count: bookingTableCount },
 });
+
+function createSeatAwareController({ table, slots, bookings = [] }) {
+  const transactionContext = {};
+  const findTable = vi.fn().mockResolvedValue(table);
+  const findSlots = vi.fn().mockResolvedValue(slots);
+  const findBookings = vi.fn().mockResolvedValue(bookings);
+  const transaction = vi.fn((callback) => callback(transactionContext));
+  const controller = createTableController({
+    DiningTable: {
+      findByPk: findTable,
+      sequelize: { transaction },
+    },
+    Slot: { findAll: findSlots },
+    Booking: { findAll: findBookings },
+  });
+
+  return {
+    updateTable: controller.updateTable,
+    findSlots,
+    findBookings,
+    transaction,
+    transactionContext,
+  };
+}
 
 describe("Table Controller", () => {
   beforeEach(() => {
@@ -67,6 +92,18 @@ describe("Table Controller", () => {
   });
 
   describe("createTable", () => {
+    it("rejects a request without a body", async () => {
+      const res = mockRes();
+
+      await createTable(mockReq(), res);
+
+      expect(findOne).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({
+        error: "tableNumber must be a positive integer",
+      });
+    });
+
     it("rejects a non-integer tableNumber", async () => {
       const req = mockReq({ body: { tableNumber: "abc", seats: 4 } });
       const res = mockRes();
@@ -150,6 +187,18 @@ describe("Table Controller", () => {
       expect(res.json).toHaveBeenCalledWith({ error: "Table not found" });
     });
 
+    it("handles a request without a body", async () => {
+      const table = { id: 1, tableNumber: 2, seats: 4, update: vi.fn() };
+      findByPk.mockResolvedValue(table);
+      const res = mockRes();
+
+      await updateTable(mockReq({ params: { id: 1 } }), res);
+
+      expect(table.update).toHaveBeenCalledWith({});
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(table);
+    });
+
     it("rejects an invalid tableNumber", async () => {
       findByPk.mockResolvedValue({ id: 1, tableNumber: 2, seats: 4, update: vi.fn() });
       const req = mockReq({ params: { id: 1 }, body: { tableNumber: -1 } });
@@ -172,6 +221,21 @@ describe("Table Controller", () => {
       expect(findOne).toHaveBeenCalledWith({ where: { tableNumber: 5 } });
       expect(res.status).toHaveBeenCalledWith(409);
       expect(res.json).toHaveBeenCalledWith({ error: "A table with this number already exists" });
+    });
+
+    it("updates tableNumber when no table already uses it", async () => {
+      const table = { id: 1, tableNumber: 2, seats: 4, update: vi.fn() };
+      findByPk.mockResolvedValue(table);
+      findOne.mockResolvedValue(null);
+      const req = mockReq({ params: { id: 1 }, body: { tableNumber: 5 } });
+      const res = mockRes();
+
+      await updateTable(req, res);
+
+      expect(findOne).toHaveBeenCalledWith({ where: { tableNumber: 5 } });
+      expect(table.update).toHaveBeenCalledWith({ tableNumber: 5 });
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(table);
     });
 
     it("skips the duplicate check when tableNumber is unchanged", async () => {
@@ -209,6 +273,140 @@ describe("Table Controller", () => {
       expect(table.update).toHaveBeenCalledWith({ seats: 8 });
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(table);
+    });
+
+    it("rejects reducing seats below the occupied seats in an assigned slot", async () => {
+      const table = { id: 1, tableNumber: 2, seats: 6, update: vi.fn() };
+      const slot = {
+        id: 10,
+        tables: [{ id: 1, seats: 6 }],
+        update: vi.fn(),
+      };
+      const booking = {
+        tables: [{ id: 1, BookingTable: { allocatedSeats: 5 } }],
+      };
+      const controller = createSeatAwareController({
+        table,
+        slots: [slot],
+        bookings: [booking],
+      });
+      const req = mockReq({ params: { id: 1 }, body: { seats: 4 } });
+      const res = mockRes();
+
+      await controller.updateTable(req, res);
+
+      expect(controller.findBookings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            slotId: 10,
+            status: { [Op.in]: ["PENDING", "CONFIRMED"] },
+          },
+          transaction: controller.transactionContext,
+        }),
+      );
+      expect(table.update).not.toHaveBeenCalled();
+      expect(slot.update).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledWith({
+        error:
+          "Cannot reduce seats to 4: slot 10 already has 5 seats booked at this table",
+      });
+    });
+
+    it("updates table and assigned-slot capacity when a reduction remains sufficient", async () => {
+      const table = { id: 1, tableNumber: 2, seats: 6, update: vi.fn() };
+      const assignedSlot = {
+        id: 10,
+        tables: [
+          { id: "1", seats: 6 },
+          { id: 2, seats: 3 },
+        ],
+        update: vi.fn(),
+      };
+      const unassignedSlot = {
+        id: 11,
+        tables: [{ id: 3, seats: 4 }],
+        update: vi.fn(),
+      };
+      const controller = createSeatAwareController({
+        table,
+        slots: [assignedSlot, unassignedSlot, { id: 12 }],
+        bookings: [
+          {
+            tables: [
+              { id: 1, BookingTable: { allocatedSeats: 4 } },
+              { id: 2, BookingTable: { allocatedSeats: 9 } },
+            ],
+          },
+          { tables: [{ id: 1 }] },
+          {},
+        ],
+      });
+      const req = mockReq({ params: { id: 1 }, body: { seats: 4 } });
+      const res = mockRes();
+
+      await controller.updateTable(req, res);
+
+      expect(controller.transaction).toHaveBeenCalledTimes(1);
+      expect(controller.findBookings).toHaveBeenCalledTimes(1);
+      expect(table.update).toHaveBeenCalledWith(
+        { seats: 4 },
+        { transaction: controller.transactionContext },
+      );
+      expect(assignedSlot.update).toHaveBeenCalledWith(
+        { totalCapacity: 7 },
+        { transaction: controller.transactionContext },
+      );
+      expect(unassignedSlot.update).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith(table);
+    });
+
+    it("updates capacity without checking bookings when increasing seats", async () => {
+      const table = { id: 1, tableNumber: 2, seats: 4, update: vi.fn() };
+      const slot = {
+        id: 10,
+        tables: [
+          { id: 1, seats: 4 },
+          { id: 2, seats: 2 },
+        ],
+        update: vi.fn(),
+      };
+      const controller = createSeatAwareController({
+        table,
+        slots: [slot],
+      });
+      const req = mockReq({ params: { id: 1 }, body: { seats: 6 } });
+      const res = mockRes();
+
+      await controller.updateTable(req, res);
+
+      expect(controller.findBookings).not.toHaveBeenCalled();
+      expect(table.update).toHaveBeenCalledWith(
+        { seats: 6 },
+        { transaction: controller.transactionContext },
+      );
+      expect(slot.update).toHaveBeenCalledWith(
+        { totalCapacity: 8 },
+        { transaction: controller.transactionContext },
+      );
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it("does not start a transaction when the seat count is unchanged", async () => {
+      const table = { id: 1, tableNumber: 2, seats: 4, update: vi.fn() };
+      const controller = createSeatAwareController({
+        table,
+        slots: [],
+      });
+      const req = mockReq({ params: { id: 1 }, body: { seats: 4 } });
+      const res = mockRes();
+
+      await controller.updateTable(req, res);
+
+      expect(controller.transaction).not.toHaveBeenCalled();
+      expect(table.update).toHaveBeenCalledWith({ seats: 4 });
+      expect(res.status).toHaveBeenCalledWith(200);
     });
 
     it("returns 500 when the update fails", async () => {

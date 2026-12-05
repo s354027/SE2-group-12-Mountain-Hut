@@ -1,6 +1,11 @@
 
 import { Link } from 'react-router-dom';
+import { motion } from 'motion/react';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { fadeInUp, fadeInUpOnMount, staggerContainer, staggerItem, hoverLift, staggerCard } from '../motionPresets.js';
+import PhotoHeroBackdrop from '../components/PhotoHeroBackdrop.jsx';
+
+const MotionLink = motion.create(Link);
 
 // Fictional hut for the Mountain Hut university project.
 // The surrounding attractions are real, but the hut and its
@@ -42,6 +47,7 @@ const nearbyHighlights = [
 // landing instead, pointing at the routes already available to them.
 const roleHomeContent = {
   HIKER: {
+    heroImage: '/images/hero-dining-room.jpg',
     eyebrow: 'WELCOME BACK',
     title: 'Ready for your next stop at the hut?',
     description:
@@ -68,55 +74,61 @@ const roleHomeContent = {
     ],
   },
   EMPLOYEE: {
+    heroImage: '/images/hero-alpine-hut.jpg',
     eyebrow: 'STAFF AREA',
-    title: 'Manage today’s slots and tables',
+    title: 'Manage hut operations',
     description:
-      'Keep slots, tables and bookings up to date for the hut’s service.',
+      'Keep slots, tables and bookings up to date, and monitor hikers’ expected return times.',
     primaryTo: '/staff/slots',
     primaryLabel: 'Manage slots',
     cards: [
       {
         number: '01',
         title: 'Slots',
-        description: 'Open, close and review the lunch and dinner slots.',
+        description: 'Manage meal slots and keep table availability up to date.',
+        to: '/staff/slots',
       },
       {
         number: '02',
-        title: 'Tables',
-        description: 'Manage the dining tables available for each slot.',
-      },
-      {
-        number: '03',
         title: 'Bookings',
         description:
           'Keep track of party sizes and dietary requirements for each slot.',
+        to: '/staff/bookings/new',
+      },
+      {
+        number: '03',
+        title: 'Active hikes',
+        description: 'Review active hikes, including their planned return times.',
+        to: '/staff/hikes/active',
       },
     ],
   },
   WARDEN: {
+    heroImage: '/images/hero-hiking-trail.jpg',
     eyebrow: 'WARDEN AREA',
-    title: 'Run the hut, from slots to staff',
+    title: 'Monitor hut operations',
     description:
-      'Manage meal slots and tables, and bring new staff members on board.',
+      'Oversee hut operations and staff, and monitor hikers’ expected return times.',
     primaryTo: '/staff/slots',
     primaryLabel: 'Manage slots',
-    secondaryTo: '/admin/staff/new',
-    secondaryLabel: 'Add new staff',
     cards: [
       {
         number: '01',
-        title: 'Slots & tables',
+        title: 'Slots',
         description: 'Open, close and review meal slots and seating.',
+        to: '/staff/slots',
       },
       {
         number: '02',
-        title: 'New staff',
+        title: 'Add new staff',
         description: 'Create accounts for new employees from the admin page.',
+        to: '/admin/staff/new',
       },
       {
         number: '03',
-        title: 'Oversight',
-        description: 'Keep the hut’s daily operations running smoothly.',
+        title: 'Active hikes',
+        description: 'Review active hikes, including their planned return times.',
+        to: '/staff/hikes/active',
       },
     ],
   },
@@ -127,35 +139,55 @@ function SignedInHome({ role }) {
 
   return (
     <div className="home-page home-page-simple">
-      <section className="home-welcome" aria-labelledby="home-title">
+      <motion.section {...fadeInUpOnMount} className="home-welcome home-welcome--photo photo-hero" aria-labelledby="home-title">
+        <PhotoHeroBackdrop src={content.heroImage} />
         <span className="home-welcome-eyebrow">{content.eyebrow}</span>
 
         <h1 id="home-title">{content.title}</h1>
 
         <p>{content.description}</p>
 
-        <div className="home-intro-actions">
-          <Link className="home-primary-link" to={content.primaryTo}>
-            {content.primaryLabel} <span aria-hidden="true">↗</span>
-          </Link>
+        {content.primaryTo && (
+          <div className="home-intro-actions">
+            <MotionLink {...hoverLift} className="home-primary-link" to={content.primaryTo}>
+              {content.primaryLabel} <span aria-hidden="true">↗</span>
+            </MotionLink>
 
-          {content.secondaryTo && (
-            <Link className="home-secondary-link" to={content.secondaryTo}>
-              {content.secondaryLabel} <span aria-hidden="true">↗</span>
-            </Link>
-          )}
-        </div>
-      </section>
+            {content.secondaryTo && (
+              <MotionLink {...hoverLift} className="home-secondary-link" to={content.secondaryTo}>
+                {content.secondaryLabel} <span aria-hidden="true">↗</span>
+              </MotionLink>
+            )}
+          </div>
+        )}
+      </motion.section>
 
-      <div className="home-simple-info">
-        {content.cards.map((card) => (
-          <article key={card.number}>
-            <span className="home-info-number">{card.number}</span>
-            <h2>{card.title}</h2>
-            <p>{card.description}</p>
-          </article>
-        ))}
-      </div>
+      <motion.div {...staggerContainer} className="home-simple-info">
+        {content.cards.map((card) => {
+          const cardContent = (
+            <>
+              <span className="home-info-number">{card.number}</span>
+              <h2>{card.title}</h2>
+              <p>{card.description}</p>
+            </>
+          );
+
+          return card.to ? (
+            <MotionLink
+              {...staggerCard}
+              className="home-info-card"
+              key={card.number}
+              to={card.to}
+            >
+              {cardContent}
+            </MotionLink>
+          ) : (
+            <motion.article {...staggerItem} key={card.number}>
+              {cardContent}
+            </motion.article>
+          );
+        })}
+      </motion.div>
     </div>
   );
 }
@@ -171,10 +203,12 @@ export default function Home() {
 
   return (
     <div className="home-page home-about-page">
-      <section
-        className="home-welcome home-about-intro"
+      <motion.section
+        {...fadeInUpOnMount}
+        className="home-welcome home-about-intro home-welcome--photo photo-hero"
         aria-labelledby="home-title"
       >
+        <PhotoHeroBackdrop src="/images/hero-alpine-hut.jpg" />
         <span className="home-welcome-eyebrow">
           WELCOME TO THE MOUNTAINS
         </span>
@@ -189,17 +223,18 @@ export default function Home() {
         </p>
 
         <div className="home-intro-actions">
-          <a className="home-secondary-link" href="#about-hut">
+          <motion.a {...hoverLift} className="home-secondary-link" href="#about-hut">
             Discover the hut ↓
-          </a>
+          </motion.a>
 
-          <Link className="home-primary-link" to="/search">
+          <MotionLink {...hoverLift} className="home-primary-link" to="/search">
             Check availability <span aria-hidden="true">↗</span>
-          </Link>
+          </MotionLink>
         </div>
-      </section>
+      </motion.section>
 
-      <section
+      <motion.section
+        {...fadeInUp}
         className="home-about-section"
         id="about-hut"
         aria-labelledby="about-hut-title"
@@ -257,9 +292,10 @@ export default function Home() {
             </dl>
           </aside>
         </div>
-      </section>
+      </motion.section>
 
-      <section
+      <motion.section
+        {...fadeInUp}
         className="home-about-section home-journey-section"
         aria-labelledby="home-journey-title"
       >
@@ -278,8 +314,8 @@ export default function Home() {
           real excursions.
         </p>
 
-        <div className="home-journey-grid">
-          <article className="home-detail-card">
+        <motion.div {...staggerContainer} className="home-journey-grid">
+          <motion.article {...staggerItem} className="home-detail-card">
             <span
               className="home-detail-symbol"
               aria-hidden="true"
@@ -295,9 +331,9 @@ export default function Home() {
               Situated in a fictional alpine setting near Gran Paradiso
               National Park, at approximately 1,850 metres.
             </p>
-          </article>
+          </motion.article>
 
-          <article className="home-detail-card">
+          <motion.article {...staggerItem} className="home-detail-card">
             <span
               className="home-detail-symbol"
               aria-hidden="true"
@@ -314,9 +350,9 @@ export default function Home() {
             <p className="home-detail-note">
               {hutDetails.approach}
             </p>
-          </article>
+          </motion.article>
 
-          <article className="home-detail-card">
+          <motion.article {...staggerItem} className="home-detail-card">
             <span
               className="home-detail-symbol"
               aria-hidden="true"
@@ -331,11 +367,12 @@ export default function Home() {
             <p className="home-detail-note">
               Mountain access can vary with weather and season.
             </p>
-          </article>
-        </div>
-      </section>
+          </motion.article>
+        </motion.div>
+      </motion.section>
 
-      <section
+      <motion.section
+        {...fadeInUp}
         className="home-about-section"
         aria-labelledby="home-explore-title"
       >
@@ -354,9 +391,10 @@ export default function Home() {
           walking routes from our fictional hut.
         </p>
 
-        <div className="home-highlights-grid">
+        <motion.div {...staggerContainer} className="home-highlights-grid">
           {nearbyHighlights.map((place) => (
-            <article
+            <motion.article
+              {...staggerItem}
               className="home-highlight-card"
               key={place.number}
             >
@@ -367,12 +405,13 @@ export default function Home() {
               <h3>{place.title}</h3>
 
               <p>{place.description}</p>
-            </article>
+            </motion.article>
           ))}
-        </div>
-      </section>
+        </motion.div>
+      </motion.section>
 
-      <section
+      <motion.section
+        {...fadeInUp}
         className="home-visit-cta"
         aria-labelledby="home-visit-title"
       >
@@ -391,10 +430,10 @@ export default function Home() {
           </p>
         </div>
 
-        <Link className="home-primary-link" to="/search">
+        <MotionLink {...hoverLift} className="home-primary-link" to="/search">
           Find a table <span aria-hidden="true">↗</span>
-        </Link>
-      </section>
+        </MotionLink>
+      </motion.section>
     </div>
   );
 }

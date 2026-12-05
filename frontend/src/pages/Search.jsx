@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import { api } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import BookingProgress from "../components/BookingProgress.jsx";
+import PhotoHeroBackdrop from "../components/PhotoHeroBackdrop.jsx";
+import { fadeInUpOnMount, hoverLift, staggerContainerOnMount, staggerItem } from "../motionPresets.js";
 
 function todayLocal() {
   const now = new Date();
@@ -94,7 +97,8 @@ export default function Search() {
     <div className="field-guide-search">
       <BookingProgress step={1} />
 
-      <section className="field-guide-hero">
+      <motion.section {...fadeInUpOnMount} className="field-guide-hero photo-hero">
+        <PhotoHeroBackdrop src="/images/hero-alpine-hut.jpg" />
         <div className="field-guide-hero-copy">
           <span className="field-guide-kicker">
             <span /> THE HUT TABLE BOOKING JOURNAL
@@ -111,47 +115,26 @@ export default function Search() {
             Take a pause in the mountains. Choose your day, pick a time, and
             we'll find a table waiting for your party.
           </p>
-          <a className="field-guide-text-link" href="#availability-search">
-            EXPLORE TABLE AVAILABILITY <span aria-hidden="true">↘</span>
-          </a>
+          <span className="field-guide-photo-credit">
+            Lago di Braies · Dolomites, Italy
+          </span>
         </div>
-        <div
-          className="field-guide-landscape"
-          aria-label="Illustrated mountain landscape"
-        >
-          <div className="landscape-sun" />
-          <div className="landscape-ridge ridge-back" />
-          <div className="landscape-ridge ridge-mid" />
-          <div className="landscape-ridge ridge-front" />
-          <div className="landscape-hut">
-            <span />
-            <i />
-          </div>
-          <div className="landscape-caption">ALPINE refuge · EST. 1,860 m</div>
-          <div className="landscape-index">
-            46° 03' N<br />
-            07° 45' E
-          </div>
-        </div>
-        <div className="field-guide-side-note">
-          GOOD FOOD · HIGHER GROUND · SLOW MOMENTS
-        </div>
-      </section>
+      </motion.section>
 
-      <section className="field-guide-search-panel" id="availability-search">
-        <div className="search-panel-heading">
-          <div>
-            <span className="field-guide-kicker">01 / PLAN YOUR STOP</span>
-            <h2>When are you coming by?</h2>
-          </div>
-          <p>
-            Search is open to everyone.
-            <br />A reservation is confirmed in the next step.
-          </p>
-        </div>
-
-        <form className="field-guide-form" onSubmit={handleSearch}>
-          <label className="guide-field guide-date">
+      <motion.section
+        {...fadeInUpOnMount}
+        className="field-guide-booking-widget"
+        id="availability-search"
+        aria-labelledby="booking-widget-heading"
+      >
+        <span className="field-guide-kicker">01 / PLAN YOUR STOP</span>
+        <h2 id="booking-widget-heading">Book a turn</h2>
+        <p className="widget-subtitle">
+          Search is open to everyone.
+          <br />A reservation is confirmed in the next step.
+        </p>
+        <form className="widget-form" onSubmit={handleSearch}>
+          <label className="guide-field">
             <span>YOUR DATE</span>
             <input
               type="date"
@@ -170,7 +153,7 @@ export default function Search() {
               required
             />
           </label>
-          <label className="guide-field guide-party">
+          <label className="guide-field">
             <span>YOUR PARTY</span>
             <select
               value={partySize}
@@ -185,31 +168,32 @@ export default function Search() {
               )}
             </select>
           </label>
-          <button
-            className="guide-search-button"
+          <motion.button
+            {...hoverLift}
+            className="guide-search-button widget-search-button"
             type="submit"
             disabled={loading}
           >
             {loading ? "CHECKING..." : "FIND A TABLE"}{" "}
             <span aria-hidden="true">↗</span>
-          </button>
+          </motion.button>
         </form>
-        <div className="search-panel-foot">
-          <span>✳</span> Please arrive close to your selected time so the hut
-          can welcome you.
-        </div>
-      </section>
+        <p className="widget-foot">
+          <span>✳</span> Please arrive close to your selected time so the
+          hut can welcome you.
+        </p>
+      </motion.section>
 
       <div ref={resultsSectionRef}>
       {error && (
-        <div className="guide-message guide-error" role="alert">
+        <motion.div {...fadeInUpOnMount} className="guide-message guide-error" role="alert">
           <strong>We couldn't complete that search.</strong>
           <span>{error}</span>
-        </div>
+        </motion.div>
       )}
 
       {result && (
-        <section className="guide-results" aria-live="polite">
+        <motion.section {...fadeInUpOnMount} className="guide-results" aria-live="polite">
           <div className="guide-results-heading">
             <div>
               <span className="field-guide-kicker">
@@ -247,9 +231,9 @@ export default function Search() {
                   {result.summary ||
                     "We found enough seats for your selected party."}
                 </p>
-                <div className="result-table-list">
+                <motion.div {...staggerContainerOnMount} className="result-table-list">
                   {(result.tables || []).map((table) => (
-                    <div className="result-table-item" key={table.id}>
+                    <motion.div {...staggerItem} className="result-table-item" key={table.id}>
                       <span className="table-number">
                         TABLE {table.tableNumber}
                       </span>
@@ -257,15 +241,15 @@ export default function Search() {
                         {table.allocatedSeats}{" "}
                         {table.allocatedSeats === 1 ? "seat" : "seats"}
                       </strong>
-                    </div>
+                    </motion.div>
                   ))}
-                </div>
+                </motion.div>
               </div>
               <div className="result-card-action">
                 <span>READY WHEN YOU ARE</span>
-                <button type="button" onClick={continueToBooking}>
+                <motion.button {...hoverLift} type="button" onClick={continueToBooking}>
                   CONTINUE TO BOOKING <span aria-hidden="true">→</span>
-                </button>
+                </motion.button>
                 <small>You'll review the details before confirming.</small>
               </div>
             </article>
@@ -278,7 +262,8 @@ export default function Search() {
                   {result.reason ||
                     "There isn't a suitable table for those details. Try another time or party size."}
                 </p>
-                <button
+                <motion.button
+                  {...hoverLift}
                   type="button"
                   className="guide-retry"
                   onClick={() => {
@@ -289,11 +274,11 @@ export default function Search() {
                   }}
                 >
                   ADJUST YOUR SEARCH ↗
-                </button>
+                </motion.button>
               </div>
             </div>
           )}
-        </section>
+        </motion.section>
       )}
       </div>
     </div>
