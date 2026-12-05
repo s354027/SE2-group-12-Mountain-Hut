@@ -51,6 +51,12 @@ export default function Search() {
     }
   }, [result, error]);
 
+  function clearSearchResults() {
+    setResult(null);
+    setError("");
+    setSearchedFor(null);
+  }
+
   async function handleSearch(event) {
     event.preventDefault();
     setError("");
@@ -140,7 +146,11 @@ export default function Search() {
               type="date"
               value={date}
               min={minDate}
-              onChange={(event) => setDate(event.target.value)}
+              onChange={(event) => {
+                setDate(event.target.value);
+                clearSearchResults();
+              }}
+              disabled={loading}
               required
             />
           </label>
@@ -149,7 +159,11 @@ export default function Search() {
             <input
               type="time"
               value={time}
-              onChange={(event) => setTime(event.target.value)}
+              onChange={(event) => {
+                setTime(event.target.value);
+                clearSearchResults();
+              }}
+              disabled={loading}
               required
             />
           </label>
@@ -157,7 +171,11 @@ export default function Search() {
             <span>YOUR PARTY</span>
             <select
               value={partySize}
-              onChange={(event) => setPartySize(event.target.value)}
+              onChange={(event) => {
+                setPartySize(event.target.value);
+                clearSearchResults();
+              }}
+              disabled={loading}
             >
               {Array.from({ length: 12 }, (_, index) => index + 1).map(
                 (count) => (

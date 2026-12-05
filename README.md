@@ -171,6 +171,20 @@ Publishing requires write permissions on the Docker Hub repository.
 docker logs mountain-hut
 ```
 
+### Upgrading from a previous Docker image
+
+Older Docker installations may contain persistent data owned by the root user. Since the application now runs as a non-root user, existing volumes may require a one-time ownership update.
+
+Stop the application container and back up the persistent volume before running:
+
+```bash
+docker run --rm --user root --entrypoint sh -v mountain-hut-data:/app/data s293687/se2-group-12-mountain-hut:latest -c "chown -R node:node /app/data && chmod -R u+rwX /app/data"
+```
+
+Restart the application afterwards. This operation preserves existing database records, emails and session secrets.
+
+New installations with fresh volumes do not require this procedure.
+
 ### Port already allocated
 
 Stop the conflicting container or use a different host port.

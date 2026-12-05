@@ -262,4 +262,706 @@ describe("BookingsList booking edit modal", () => {
       ).toBeEnabled(),
     );
   });
+
+  // EMPTY STATE
+  it("displays an empty state when no bookings exist", () => {
+      render(
+          <BookingsList
+              bookings={[]}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      expect(screen.getByText("You have no upcoming bookings."))
+          .toBeInTheDocument();
+  });
+
+  // TABLE ALLOCATION
+  it.each([
+      {
+          tables: [{ tableNumber: 3 }],
+          expected: "Table 3"
+      },
+      {
+          tables: [
+              { tableNumber: 3, allocatedSeats: 2 },
+              { tableNumber: 4, seats: 4 }
+          ],
+          expected: "Table 3 (2 seats), Table 4 (4 seats)"
+      }
+  ])("displays allocated tables ($expected)", ({ tables, expected }) => {
+      render(
+          <BookingsList
+              bookings={[{ ...booking, tables }]}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      expect(screen.getByText(expected))
+          .toBeInTheDocument();
+  });
+
+  // MISSING SLOT INFORMATION
+  it("handles missing slot information", () => {
+      render(
+          <BookingsList
+              bookings={[{ ...booking, slot: null }]}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      expect(screen.getByText("Mountain hut booking"))
+          .toBeInTheDocument();
+
+      expect(screen.getByText(
+          "Date unavailable from Time unavailable"
+      )).toBeInTheDocument();
+
+      expect(screen.queryByRole("button", {
+          name: "Modify booking"
+      })).not.toBeInTheDocument();
+
+      expect(screen.getByRole("button", {
+          name: "Cancel booking"
+      })).toBeEnabled();
+  });
+
+  // MODIFICATION DEADLINE
+  it("prevents modifications within the 48-hour deadline", () => {
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+      const date = [
+          tomorrow.getFullYear(),
+          String(tomorrow.getMonth() + 1).padStart(2, "0"),
+          String(tomorrow.getDate()).padStart(2, "0")
+      ].join("-");
+
+      render(
+          <BookingsList
+              bookings={[{
+                  ...booking,
+                  slot: {
+                      ...booking.slot,
+                      date,
+                      startTime: "00:00:00"
+                  }
+              }]}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      expect(screen.queryByRole("button", {
+          name: "Modify booking"
+      })).not.toBeInTheDocument();
+
+      expect(screen.getByRole("button", {
+          name: "Cancel booking"
+      })).toBeEnabled();
+  });
+
+  // KEYBOARD INTERACTION
+  it.each([
+      ["Modify booking", "Modify booking"],
+      ["Cancel booking", "Cancel booking?"]
+  ])(
+      "closes the %s dialog when Escape is pressed",
+      (buttonName, dialogName) => {
+          render(
+              <BookingsList
+                  bookings={[booking]}
+                  hikerId={7}
+                  onBookingUpdated={vi.fn()}
+              />
+          );
+
+          fireEvent.click(screen.getByRole("button", {
+              name: buttonName
+          }));
+
+          expect(screen.getByRole("dialog", {
+              name: dialogName
+          })).toBeInTheDocument();
+
+          // Other keys must not close the dialog.
+          fireEvent.keyDown(document, { key: "Enter" });
+
+          expect(screen.getByRole("dialog", {
+              name: dialogName
+          })).toBeInTheDocument();
+
+          fireEvent.keyDown(document, { key: "Escape" });
+
+          expect(screen.queryByRole("dialog"))
+              .not.toBeInTheDocument();
+
+          expect(api.patch).not.toHaveBeenCalled();
+      }
+  );
+
+  // AVAILABILITY ERRORS
+  it.each([
+      [
+          {
+              available: false,
+              reason: "Hiker already has a booking"
+          },
+          "You already have a booking"
+      ],
+      [
+          {
+              available: false,
+              error: "No available seats"
+          },
+          "No available seats"
+      ],
+      [
+          { available: false },
+          "This booking slot is unavailable"
+      ]
+  ])(
+      "handles unavailable slots (%j)",
+      async (response, expectedMessage) => {
+          api.get.mockResolvedValueOnce(response);
+
+          render(
+              <BookingsList
+                  bookings={[booking]}
+                  onBookingUpdated={vi.fn()}
+              />
+          );
+
+          fireEvent.click(screen.getByRole("button", {
+              name: "Modify booking"
+          }));
+
+          fireEvent.change(screen.getByLabelText("Start time"), {
+              target: { value: "19:00" }
+          });
+
+          fireEvent.click(screen.getByRole("button", {
+              name: "Next"
+          }));
+
+          expect(await screen.findByRole("alert"))
+              .toHaveTextContent(expectedMessage);
+
+          expect(screen.getByRole("button", {
+              name: "Next"
+          })).toBeEnabled();
+
+          expect(screen.queryByRole("button", {
+              name: "Save changes"
+          })).not.toBeInTheDocument();
+
+          expect(api.patch).not.toHaveBeenCalled();
+      }
+  );
+
+  it("handles failed availability requests", async () => {
+      api.get.mockRejectedValueOnce(
+          new Error("Availability service unavailable")
+      );
+
+      render(
+          <BookingsList
+              bookings={[booking]}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Modify booking"
+      }));
+
+      fireEvent.change(screen.getByLabelText("Start time"), {
+          target: { value: "19:00" }
+      });
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Next"
+      }));
+
+      expect(await screen.findByRole("alert"))
+          .toHaveTextContent("Availability service unavailable");
+
+      expect(screen.getByRole("button", {
+          name: "Next"
+      })).toBeEnabled();
+
+      expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  // BACK NAVIGATION
+  it("returns to the first step while preserving entered information", async () => {
+      render(
+          <BookingsList
+              bookings={[booking]}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Modify booking"
+      }));
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Next"
+      }));
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Back"
+      }));
+
+      expect(screen.getByLabelText("Date"))
+          .toHaveValue("2099-11-23");
+
+      expect(screen.getByLabelText("Start time"))
+          .toHaveValue("12:00");
+
+      expect(screen.getByLabelText("Number of guests"))
+          .toHaveValue(2);
+
+      expect(api.get).not.toHaveBeenCalled();
+      expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  // UPDATE ERRORS
+  it("displays modification errors and allows retrying", async () => {
+      const onBookingUpdated = vi.fn();
+
+      api.patch.mockRejectedValueOnce(
+          new Error("Cannot modify another hiker booking")
+      );
+
+      render(
+          <BookingsList
+              bookings={[booking]}
+              onBookingUpdated={onBookingUpdated}
+          />
+      );
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Modify booking"
+      }));
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Next"
+      }));
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Remove requirement: Vegetarian"
+      }));
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Save changes"
+      }));
+
+      expect(await screen.findByRole("alert"))
+          .toHaveTextContent("You cannot modify this booking");
+
+      expect(screen.getByRole("button", {
+          name: "Save changes"
+      })).toBeEnabled();
+
+      expect(onBookingUpdated).not.toHaveBeenCalled();
+
+      // Retry without a slot in the backend response.
+      api.patch.mockResolvedValueOnce({
+          id: booking.id,
+          dietaryRequirements: []
+      });
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Save changes"
+      }));
+
+      await waitFor(() => {
+          expect(onBookingUpdated).toHaveBeenCalledWith({
+              ...booking,
+              dietaryRequirements: []
+          });
+      });
+
+      expect(screen.queryByRole("dialog"))
+          .not.toBeInTheDocument();
+
+      expect(api.patch).toHaveBeenCalledTimes(2);
+  });
+
+  // CANCELLATION ABORT
+  it("keeps the booking when cancellation is dismissed", () => {
+      render(
+          <BookingsList
+              bookings={[booking]}
+              hikerId={7}
+              onBookingUpdated={vi.fn()}
+          />
+      );
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Cancel booking"
+      }));
+
+      fireEvent.click(screen.getByRole("button", {
+          name: "Keep booking"
+      }));
+
+      expect(screen.queryByRole("dialog"))
+          .not.toBeInTheDocument();
+
+      expect(screen.getByText("CONFIRMED"))
+          .toBeInTheDocument();
+
+      expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("closes the edit modal without sending an unchanged booking", () => {
+    const onBookingUpdated = vi.fn();
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            onBookingUpdated={onBookingUpdated}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Modify booking"
+    }));
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Next"
+    }));
+
+    const saveButton = screen.getByRole("button", {
+        name: "Save changes"
+    });
+
+    expect(saveButton).toBeDisabled();
+
+    // Bypass the disabled button to verify defensive validation.
+    fireEvent.submit(saveButton.closest("form"));
+
+    expect(screen.queryByRole("dialog"))
+        .not.toBeInTheDocument();
+
+    expect(api.get).not.toHaveBeenCalled();
+    expect(api.patch).not.toHaveBeenCalled();
+    expect(onBookingUpdated).not.toHaveBeenCalled();
+  });
+
+  it("prevents keyboard dismissal during availability checking and saving", async () => {
+    const onBookingUpdated = vi.fn();
+
+    let resolveAvailability;
+    let resolveUpdate;
+
+    api.get.mockImplementationOnce(() => new Promise(resolve => {
+        resolveAvailability = resolve;
+    }));
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            onBookingUpdated={onBookingUpdated}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Modify booking"
+    }));
+
+    fireEvent.change(screen.getByLabelText("Start time"), {
+        target: { value: "19:00" }
+    });
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Next"
+    }));
+
+    expect(screen.getByRole("button", {
+        name: "Checking..."
+    })).toBeDisabled();
+
+    expect(screen.getByRole("button", {
+        name: "Cancel"
+    })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.getByRole("dialog"))
+        .toBeInTheDocument();
+
+    const availability = {
+        available: true,
+        slotId: 11,
+        date: booking.slot.date,
+        startTime: "19:00:00",
+        meal: "DINNER"
+    };
+
+    resolveAvailability(availability);
+
+    const saveButton = await screen.findByRole("button", {
+        name: "Save changes"
+    });
+
+    expect(saveButton).toBeEnabled();
+
+    api.patch.mockImplementationOnce(() => new Promise(resolve => {
+        resolveUpdate = resolve;
+    }));
+
+    fireEvent.click(saveButton);
+
+    expect(screen.getByRole("button", {
+        name: "Saving..."
+    })).toBeDisabled();
+
+    expect(screen.getByRole("button", {
+        name: "Back"
+    })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(screen.getByRole("dialog"))
+        .toBeInTheDocument();
+
+    // The response omits the slot object.
+    resolveUpdate({
+        id: booking.id,
+        slotId: 11
+    });
+
+    await waitFor(() => {
+        expect(onBookingUpdated).toHaveBeenCalledWith({
+            ...booking,
+            slotId: 11,
+            slot: {
+                id: 11,
+                date: booking.slot.date,
+                startTime: "19:00:00",
+                meal: "DINNER"
+            }
+        });
+    });
+
+    expect(screen.queryByRole("dialog"))
+        .not.toBeInTheDocument();
+  });
+
+  it("prevents dismissing the cancellation modal during the request", async () => {
+    const onBookingUpdated = vi.fn();
+
+    let resolveCancellation;
+
+    api.patch.mockImplementationOnce(() => new Promise(resolve => {
+        resolveCancellation = resolve;
+    }));
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            hikerId={7}
+            onBookingUpdated={onBookingUpdated}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Cancel booking"
+    }));
+
+    const dialog = screen.getByRole("dialog");
+
+    fireEvent.click(within(dialog).getByRole("button", {
+        name: "Confirm cancellation"
+    }));
+
+    expect(within(dialog).getByRole("button", {
+        name: "Cancelling..."
+    })).toBeDisabled();
+
+    expect(within(dialog).getByRole("button", {
+        name: "Keep booking"
+    })).toBeDisabled();
+
+    expect(within(dialog).getByRole("button", {
+        name: "Close"
+    })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(dialog).toBeInTheDocument();
+
+    expect(api.patch).toHaveBeenCalledTimes(1);
+
+    const cancelledBooking = {
+        ...booking,
+        status: "CANCELLED"
+    };
+
+    resolveCancellation(cancelledBooking);
+
+    await waitFor(() => {
+        expect(onBookingUpdated)
+            .toHaveBeenCalledExactlyOnceWith(cancelledBooking);
+    });
+
+    expect(screen.queryByRole("dialog"))
+        .not.toBeInTheDocument();
+  });
+
+  it("discards an unfinished dietary requirement", () => {
+    render(
+        <BookingsList
+            bookings={[booking]}
+            onBookingUpdated={vi.fn()}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Modify booking"
+    }));
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Next"
+    }));
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Add requirement"
+    }));
+
+    const description = screen.getByLabelText(
+        "Requirement description"
+    );
+
+    expect(screen.getByRole("button", {
+        name: "Add requirement"
+    })).toBeDisabled();
+
+    fireEvent.change(description, {
+        target: { value: "   " }
+    });
+
+    expect(screen.getByRole("button", {
+        name: "Add requirement"
+    })).toBeDisabled();
+
+    fireEvent.change(description, {
+        target: { value: "Peanut allergy" }
+    });
+
+    fireEvent.click(screen.getByLabelText("This is an allergy"));
+
+    expect(screen.getByRole("button", {
+        name: "Save changes"
+    })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Cancel"
+    }));
+
+    expect(screen.queryByLabelText("Requirement description"))
+        .not.toBeInTheDocument();
+
+    expect(screen.getByRole("button", {
+        name: "Remove requirement: Vegetarian"
+    })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Add requirement"
+    }));
+
+    expect(screen.getByLabelText("Requirement description"))
+        .toHaveValue("");
+
+    expect(screen.getByLabelText("This is an allergy"))
+        .not.toBeChecked();
+
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("displays a fallback error when availability checking fails", async () => {
+    api.get.mockRejectedValueOnce({});
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            onBookingUpdated={vi.fn()}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Modify booking"
+    }));
+
+    fireEvent.change(screen.getByLabelText("Start time"), {
+        target: { value: "19:00" }
+    });
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Next"
+    }));
+
+    expect(await screen.findByRole("alert"))
+        .toHaveTextContent("Unable to update the booking");
+
+    expect(api.patch).not.toHaveBeenCalled();
+});
+
+it("displays a fallback error when cancellation fails", async () => {
+    api.patch.mockRejectedValueOnce({});
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            hikerId={7}
+            onBookingUpdated={vi.fn()}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Cancel booking"
+    }));
+
+    fireEvent.click(screen.getByRole("button", {
+        name: "Confirm cancellation"
+    }));
+
+    expect(await screen.findByRole("alert"))
+        .toHaveTextContent("Unable to cancel the booking");
+
+    expect(screen.getByRole("button", {
+        name: "Confirm cancellation"
+    })).toBeEnabled();
+  });
+
+  it.each(["", "invalid", "99:00:00"])(
+    "prevents modifying bookings with invalid start times (%s)",
+    (startTime) => {
+        render(
+            <BookingsList
+                bookings={[{
+                    ...booking,
+                    slot: {
+                        ...booking.slot,
+                        startTime
+                    }
+                }]}
+                onBookingUpdated={vi.fn()}
+            />
+        );
+
+        expect(screen.queryByRole("button", {
+            name: "Modify booking"
+        })).not.toBeInTheDocument();
+
+        expect(screen.getByRole("button", {
+            name: "Cancel booking"
+        })).toBeEnabled();
+
+        expect(api.get).not.toHaveBeenCalled();
+        expect(api.patch).not.toHaveBeenCalled();
+    }
+  );
 });

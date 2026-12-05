@@ -213,3 +213,37 @@ describe('submission', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+test('returns to the previous page using the My Hikes button', async () => {
+  const fetchMock = vi.fn();
+
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(
+    <MemoryRouter
+      initialEntries={['/hikes', '/hikes/new']}
+      initialIndex={1}
+    >
+      <Routes>
+        <Route
+          path="/hikes/new"
+          element={<RegisterHike />}
+        />
+        <Route
+          path="/hikes"
+          element={<h1>My hikes stub</h1>}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(screen.getByRole('button', {
+    name: 'My Hikes',
+  }));
+
+  expect(await screen.findByRole('heading', {
+    name: 'My hikes stub',
+  })).toBeInTheDocument();
+
+  expect(fetchMock).not.toHaveBeenCalled();
+});
