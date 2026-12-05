@@ -238,3 +238,119 @@ test("shows other backend errors without the reservations hint", async () => {
   expect(alert).toHaveTextContent("Source week has no slots to copy");
   expect(alert).not.toHaveTextContent("Nothing was copied");
 });
+
+// MONDAY BOUNDARY
+
+test('allows selecting the current week when today is Monday', () => {
+  vi.useFakeTimers();
+
+  try {
+    vi.setSystemTime(new Date(2030, 6, 8, 10, 0, 0));
+
+    renderPanel([
+      {
+        id: 1,
+        date: '2030-07-01',
+        startTime: '12:00:00',
+        meal: 'LUNCH',
+        totalCapacity: 10,
+      },
+    ]);
+
+    selectSource('2030-07-01');
+
+    expect(targetCheckbox('2030-07-08'))
+      .toBeEnabled();
+
+    expect(screen.getAllByRole('checkbox'))
+      .toHaveLength(12);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// TARGET DESELECTION
+
+test('removes a target week when its checkbox is clicked again', () => {
+  renderPanel();
+  selectSource();
+
+  fireEvent.click(targetCheckbox(TARGET_EMPTY));
+
+  expect(targetCheckbox(TARGET_EMPTY)).toBeChecked();
+
+  expect(screen.getByRole('button', {
+    name: 'Copy to 1 week',
+  })).toBeEnabled();
+
+  fireEvent.click(targetCheckbox(TARGET_EMPTY));
+
+  expect(targetCheckbox(TARGET_EMPTY)).not.toBeChecked();
+
+  expect(screen.getByRole('button', {
+    name: 'Copy week',
+  })).toBeDisabled();
+
+  expect(summary()).toHaveTextContent(
+    'Choose at least one target week',
+  );
+
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+// MULTIPLE WEEKS TO REPLACE
+
+test('requires confirmation when replacing multiple scheduled weeks', () => {
+  renderPanel([
+    ...SLOTS,
+    {
+      id: 100,
+      date: TARGET_EMPTY,
+      startTime: '12:00:00',
+      meal: 'LUNCH',
+      totalCapacity: 10,
+    },
+  ]);
+
+  selectSource();
+
+  fireEvent.click(targetCheckbox(TARGET_EMPTY));
+  fireEvent.click(targetCheckbox(TARGET_WITH_SLOTS));
+
+  expect(summary()).toHaveTextContent(
+    '2 weeks already have a schedule and will be replaced.',
+  );
+
+  fireEvent.click(screen.getByRole('button', {
+    name: 'Copy to 2 weeks',
+  }));
+
+  const confirmation = screen.getByRole('alertdialog');
+
+  expect(within(confirmation).getAllByRole('listitem'))
+    .toHaveLength(2);
+
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+// FALLBACK ERROR
+
+test('displays a fallback error when the request has no message', async () => {
+  fetch.mockRejectedValue({});
+
+  renderPanel();
+  selectSource();
+
+  fireEvent.click(targetCheckbox(TARGET_EMPTY));
+
+  fireEvent.click(screen.getByRole('button', {
+    name: 'Copy to 1 week',
+  }));
+
+  expect(await screen.findByRole('alert'))
+    .toHaveTextContent('Could not copy the weekly schedule.');
+
+  expect(targetCheckbox(TARGET_EMPTY)).toBeChecked();
+
+  expect(onCopied).not.toHaveBeenCalled();
+});
