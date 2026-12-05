@@ -1,6 +1,17 @@
 # SE2-group-12-Mountain-Hut
 Mountain Hut Management System – A web application developed by group 12 for the Software Engineering II course at Politecnico di Torino (2026/2027). Designed to support mountain hut operations by coordinating hikers, reservations, staff activities, hiking safety and resource management through a centralized platform.
 
+## User Roles
+The application supports different types of users, each with specific responsibilities and access permissions.
+
+- **Visitor:** An unauthenticated user who can browse meal availability, consult menus and register a hiker account.
+
+- **Hiker:** A registered user who visits the mountain hut. Hikers can manage their meal reservations, register planned hikes and confirm their safe arrival.
+
+- **Employee:** A mountain hut staff member responsible for daily operations, including meal scheduling, menu management, reservation management and monitoring active hikes.
+
+- **Warden:** The mountain hut manager, responsible for supervising hut operations and managing staff accounts. Wardens have access to staff functionalities and additional administrative privileges.
+
 ## Main Features
 ### Visitor
 - Check meal availability.
