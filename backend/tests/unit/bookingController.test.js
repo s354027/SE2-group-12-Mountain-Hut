@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createBookingForHiker, createBookingByStaff } = vi.hoisted(() => ({
-  createBookingForHiker: vi.fn(),
-  createBookingByStaff: vi.fn(),
-}));
+const { createBookingForHiker, createBookingByStaff, modifyBookingForHiker } =
+  vi.hoisted(() => ({
+    createBookingForHiker: vi.fn(),
+    createBookingByStaff: vi.fn(),
+    modifyBookingForHiker: vi.fn(),
+  }));
 
 vi.mock("../../src/services/bookingService.js", () => {
   class BookingError extends Error {
@@ -13,7 +15,12 @@ vi.mock("../../src/services/bookingService.js", () => {
       this.status = status;
     }
   }
-  return { createBookingForHiker, createBookingByStaff, BookingError };
+  return {
+    createBookingForHiker,
+    createBookingByStaff,
+    modifyBookingForHiker,
+    BookingError,
+  };
 });
 
 const { notifyBookingConfirmed, notifyBookingModified } = vi.hoisted(() => ({
@@ -29,6 +36,7 @@ vi.mock("../../src/services/bookingNotifications.js", () => ({
 import {
   createBooking,
   createStaffBooking,
+  modifyBooking,
 } from "../../src/controllers/bookingController.js";
 import { BookingError } from "../../src/services/bookingService.js";
 
@@ -324,6 +332,43 @@ describe("createBooking", () => {
   });
 });
 
+describe("modifyBooking", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("returns the updated booking when its notification fails", async () => {
+    const booking = { id: 12, slotId: 4, numberOfPeople: 3 };
+    const notificationError = new Error("SMTP unavailable");
+    modifyBookingForHiker.mockResolvedValue(booking);
+    notifyBookingModified.mockRejectedValue(notificationError);
+    const req = {
+      params: { id: "12" },
+      body: { numberOfPeople: 3 },
+      session: { user: { id: 7 } },
+    };
+    const res = mockRes();
+
+    await modifyBooking(req, res);
+
+    expect(modifyBookingForHiker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookingId: 12,
+        hikerId: 7,
+        numberOfPeople: 3,
+      }),
+    );
+    expect(notifyBookingModified).toHaveBeenCalledWith(booking.id);
+    expect(console.error).toHaveBeenCalledWith(
+      "Booking modification notification failed:",
+      notificationError,
+    );
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(booking);
+  });
+});
+
 describe("createStaffBooking", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -407,7 +452,7 @@ describe("createStaffBooking", () => {
         phone: "3607765289",
       },
       slotId: 1,
-      numberOfPeople: 0,
+      numberOfPeople: 2,
       allergyFlag: "invalid",
     },
     {
@@ -418,7 +463,7 @@ describe("createStaffBooking", () => {
         phone: "3607765289",
       },
       slotId: 1,
-      numberOfPeople: 0,
+      numberOfPeople: 2,
       allergyFlag: true,
       allergyDescription: [1, 2, 3],
     },
@@ -549,51 +594,50 @@ describe("createStaffBooking", () => {
       },
       generatedPassword: null,
     },
-  ])("creates a booking for a $mode hiker", async ({
-    hiker,
-    resultHiker,
-    generatedPassword,
-  }) => {
-    const booking = {
-      id: 99,
-      hikerId: resultHiker.id,
-      slotId: 10,
-      numberOfPeople: 2,
-      status: "CONFIRMED",
-    };
-    createBookingByStaff.mockResolvedValue({
-      booking,
-      hiker: resultHiker,
-      generatedPassword,
-    });
-    const req = mockReq({
-      hiker,
-      slotId: 10,
-      numberOfPeople: 2,
-      allergyFlag: true,
-      allergyDescription: "  peanuts  ",
-      dietaryRequirements: [{ allergies: false, description: "vegetarian" }],
-    });
-    const res = mockRes();
+  ])(
+    "creates a booking for a $mode hiker",
+    async ({ hiker, resultHiker, generatedPassword }) => {
+      const booking = {
+        id: 99,
+        hikerId: resultHiker.id,
+        slotId: 10,
+        numberOfPeople: 2,
+        status: "CONFIRMED",
+      };
+      createBookingByStaff.mockResolvedValue({
+        booking,
+        hiker: resultHiker,
+        generatedPassword,
+      });
+      const req = mockReq({
+        hiker,
+        slotId: 10,
+        numberOfPeople: 2,
+        allergyFlag: true,
+        allergyDescription: "  peanuts  ",
+        dietaryRequirements: [{ allergies: false, description: "vegetarian" }],
+      });
+      const res = mockRes();
 
-    await createStaffBooking(req, res);
+      await createStaffBooking(req, res);
 
-    expect(createBookingByStaff).toHaveBeenCalledWith({
-      hiker,
-      slotId: 10,
-      numberOfPeople: 2,
-      allergyFlag: true,
-      allergyDescription: "peanuts",
-      dietaryRequirements: [{ allergies: false, description: "vegetarian" }],
-    });
-    expect(notifyBookingConfirmed).toHaveBeenCalledWith(booking.id);
-    expect(res.status).toHaveBeenCalledWith(201);
-    expect(res.json).toHaveBeenCalledWith({
-      ...booking,
-      hiker: resultHiker,
-      ...(generatedPassword ? { generatedPassword } : {}),
-    });
-  });
+      expect(createBookingByStaff).toHaveBeenCalledWith({
+        hiker,
+        slotId: 10,
+        numberOfPeople: 2,
+        allergyFlag: true,
+        allergyDescription: "peanuts",
+        dietaryRequirements: [{ allergies: false, description: "vegetarian" }],
+      });
+      expect(notifyBookingConfirmed).toHaveBeenCalledWith(booking.id);
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith({
+        ...booking,
+        hiker: resultHiker,
+        ...(generatedPassword ? { generatedPassword } : {}),
+      });
+    },
+  );
 
   it("returns 201 when sending the confirmation email fails", async () => {
     const booking = {
@@ -700,5 +744,97 @@ describe("createStaffBooking", () => {
       error: "Each dietary requirement must have a non-empty description",
     });
     expect(createBookingForHiker).not.toHaveBeenCalled();
+  });
+
+  it("maps a BookingError from the service to its status and message", async () => {
+    const hiker = {
+      mode: "QUICK",
+      firstName: "John",
+      lastName: "Doe",
+      phone: "1234567890",
+    };
+
+    createBookingByStaff.mockRejectedValue(
+      new BookingError(409, "Slot is not available"),
+    );
+
+    const req = mockReq({
+      hiker,
+      slotId: 10,
+      numberOfPeople: 2,
+      allergyFlag: true,
+      allergyDescription: "  peanuts  ",
+      dietaryRequirements: [{ allergies: false, description: "vegetarian" }],
+    });
+    const res = mockRes();
+
+    await createStaffBooking(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: "Slot is not available" });
+  });
+
+  it("returns 400 for a Sequelize validation error", async () => {
+    const error = new Error("bad data");
+    error.name = "SequelizeValidationError";
+    createBookingByStaff.mockRejectedValue(error);
+    const res = mockRes();
+
+    await createStaffBooking(
+      mockReq({
+        hiker: { mode: "QUICK", firstName: "John" },
+        slotId: 10,
+        numberOfPeople: 1,
+      }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Invalid booking data" });
+  });
+
+  it("returns 409 for a Sequelize unique constraint error", async () => {
+    const error = new Error("duplicate email");
+    error.name = "SequelizeUniqueConstraintError";
+    createBookingByStaff.mockRejectedValue(error);
+    const res = mockRes();
+
+    await createStaffBooking(
+      mockReq({
+        hiker: { mode: "QUICK", firstName: "John" },
+        slotId: 10,
+        numberOfPeople: 1,
+      }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "A user with this email is already registered",
+    });
+  });
+
+  it("returns 500 for an unexpected error", async () => {
+    const error = new Error("boom");
+    createBookingByStaff.mockRejectedValue(error);
+    const res = mockRes();
+
+    await createStaffBooking(
+      mockReq({
+        hiker: { mode: "QUICK", firstName: "John" },
+        slotId: 10,
+        numberOfPeople: 1,
+      }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Unable to create booking",
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "Staff booking creation failed:",
+      error,
+    );
   });
 });
