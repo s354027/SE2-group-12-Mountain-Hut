@@ -3,22 +3,26 @@ import { Op } from "sequelize";
 
 const {
   findByPkUser,
+  findByPkBooking,
   findOneUser,
   findByPkSlot,
   findAllBooking,
   findOne,
   sum,
   create,
+  destroyBookingTables,
   createUser,
   bulkCreate,
 } = vi.hoisted(() => ({
   findByPkUser: vi.fn(),
+  findByPkBooking: vi.fn(),
   findOneUser: vi.fn(),
   findByPkSlot: vi.fn(),
   findAllBooking: vi.fn(),
   findOne: vi.fn(),
   sum: vi.fn(),
   create: vi.fn(),
+  destroyBookingTables: vi.fn(),
   createUser: vi.fn(),
   bulkCreate: vi.fn(),
 }));
@@ -40,8 +44,15 @@ vi.mock("../../src/db/index.js", () => ({
   models: {
     User: { findByPk: findByPkUser, findOne: findOneUser, create: createUser },
     Slot: { findByPk: findByPkSlot },
-    Booking: { findOne, findAll: findAllBooking, sum, create },
-    BookingTable: { bulkCreate },
+    Booking: {
+      findByPk: findByPkBooking,
+      findOne,
+      findAll: findAllBooking,
+      sum,
+      create,
+    },
+    BookingTable: { destroy: destroyBookingTables, bulkCreate },
+    DiningTable: {},
   },
 }));
 
@@ -57,6 +68,7 @@ import {
   createBookingByStaff,
   createBookingForHiker,
   getHikerBookings,
+  modifyBookingForHiker,
   BookingError,
 } from "../../src/services/bookingService.js";
 
@@ -91,11 +103,7 @@ describe("getHikerBookings", () => {
   it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "not-an-id", "0"])(
     "rejects invalid hiker IDs (%#)",
     async (id) => {
-      await expectBookingError(
-        getHikerBookings(id),
-        400,
-        "Invalid hiker ID",
-      );
+      await expectBookingError(getHikerBookings(id), 400, "Invalid hiker ID");
 
       expect(findAllBooking).not.toHaveBeenCalled();
     },
@@ -107,7 +115,7 @@ describe("getHikerBookings", () => {
     await expect(getHikerBookings(7)).resolves.toEqual([]);
 
     const query = findAllBooking.mock.calls[0][0];
-    const slotInclude = query.include.find(include => include.as === "slot");
+    const slotInclude = query.include.find((include) => include.as === "slot");
 
     expect(slotInclude.where).toBeUndefined();
     expect(slotInclude.required).toBeUndefined();
@@ -122,10 +130,12 @@ describe("getHikerBookings", () => {
     ].join("-");
     findAllBooking.mockResolvedValue([]);
 
-    await expect(getHikerBookings(7, { upcomingOnly: true })).resolves.toEqual([]);
+    await expect(getHikerBookings(7, { upcomingOnly: true })).resolves.toEqual(
+      [],
+    );
 
     const query = findAllBooking.mock.calls[0][0];
-    const slotInclude = query.include.find(include => include.as === "slot");
+    const slotInclude = query.include.find((include) => include.as === "slot");
 
     expect(slotInclude.where).toEqual({ date: { [Op.gt]: today } });
     expect(slotInclude.required).toBe(true);
@@ -142,7 +152,9 @@ describe("getHikerBookings", () => {
           status: "CONFIRMED",
           allergyFlag: true,
           allergyDescription: "Peanuts",
-          dietaryRequirements: [{ description: "Vegetarian", allergies: false }],
+          dietaryRequirements: [
+            { description: "Vegetarian", allergies: false },
+          ],
           slot: {
             id: 10,
             date: "2099-11-23",
@@ -896,28 +908,24 @@ describe("validatesStaffHiker", () => {
     },
   );
 
-  it.each([
-    {
-      hiker: {
-        mode: "QUICK",
-        firstName: " ",
-        lastName: "Doe",
-        phone: "1234567890",
-      },
-      fieldName: "Name",
-    },
-  ])(
-    "rejects invalid required fields when QUICK mode %#",
-    async ({ hiker, fieldName }) => {
+  it.each([undefined, null, 123, "  "])(
+    "rejects an invalid required name in QUICK mode (%#)",
+    async (firstName) => {
       await expectBookingError(
         createBookingByStaff({
-          hiker,
+          hiker: {
+            mode: "QUICK",
+            firstName,
+            lastName: "Doe",
+            phone: "1234567890",
+          },
           slotId: 10,
           numberOfPeople: 1,
         }),
         400,
-        `${fieldName} is required`,
+        "Name is required",
       );
+      expect(transaction).not.toHaveBeenCalled();
     },
   );
 
@@ -1223,6 +1231,238 @@ describe("validatesStaffHiker", () => {
       }),
       400,
       `${fieldName} must be a string`,
+    );
+  });
+
+  it.each([
+    {
+      hiker: {
+        mode: "QUICK",
+        firstName: " John ",
+        phone: " 34569205943 ",
+      },
+      expectedLastName: "",
+      expectedPhone: "34569205943",
+    },
+    {
+      hiker: { mode: "QUICK", firstName: " John ", lastName: " Doe " },
+      expectedLastName: "Doe",
+      expectedPhone: null,
+    },
+    {
+      hiker: {
+        mode: "QUICK",
+        firstName: " John ",
+        lastName: null,
+        phone: null,
+      },
+      expectedLastName: "",
+      expectedPhone: null,
+    },
+    {
+      hiker: {
+        mode: "QUICK",
+        firstName: " John ",
+        lastName: " ",
+        phone: " ",
+      },
+      expectedLastName: "",
+      expectedPhone: null,
+    },
+  ])(
+    "accepts optional fields in QUICK mode",
+    async ({ hiker, expectedLastName, expectedPhone }) => {
+      const tables = [{ id: 1, tableNumber: 4, seats: 4 }];
+      findByPkSlot.mockResolvedValue({
+        id: 10,
+        date: "2099-01-01",
+        startTime: "20:00:00",
+        status: "OPEN",
+        totalCapacity: 10,
+      });
+      sum.mockResolvedValue(0);
+      findFreeTables.mockResolvedValue(tables);
+      splitParty.mockReturnValue([{ ...tables[0], allocatedSeats: 1 }]);
+      createUser.mockImplementation(async (user) => ({ id: 3, ...user }));
+      create.mockResolvedValue({
+        id: 99,
+        hikerId: 3,
+        slotId: 10,
+        numberOfPeople: 1,
+        status: "CONFIRMED",
+      });
+      bulkCreate.mockResolvedValue([]);
+
+      const result = await createBookingByStaff({
+        hiker,
+        slotId: 10,
+        numberOfPeople: 1,
+      });
+
+      expect(createUser).toHaveBeenCalledWith(
+        expect.objectContaining({
+          firstName: "John",
+          lastName: expectedLastName,
+          email: null,
+          phone: expectedPhone,
+          isTemporary: true,
+        }),
+        expect.anything(),
+      );
+      expect(result.generatedPassword).toBeNull();
+    },
+  );
+});
+
+describe("modifyBookingForHiker 48-hour deadline", () => {
+  it.each([
+    {
+      slot: { date: "2030-06-11", startTime: "12:00:00" },
+      label: "less than 48 hours remain",
+    },
+    {
+      slot: { date: "not-a-date", startTime: "12:00:00" },
+      label: "the slot date is invalid",
+    },
+  ])("rejects modifications when $label", async ({ slot }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2030-06-10T12:00:00"));
+
+    try {
+      const booking = {
+        id: 21,
+        hikerId: 7,
+        slotId: 10,
+        numberOfPeople: 2,
+        status: "CONFIRMED",
+        allergyFlag: false,
+        allergyDescription: null,
+        dietaryRequirements: [],
+        update: vi.fn(),
+      };
+      findByPkBooking.mockResolvedValue(booking);
+      findByPkSlot.mockResolvedValue(slot);
+
+      await expectBookingError(
+        modifyBookingForHiker({ bookingId: 21, hikerId: 7 }),
+        409,
+        "Booking deadline has passed",
+      );
+
+      expect(booking.update).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("modifyBookingForHiker", () => {
+  it("updates all booking fields when the booked-seat sum is null", async () => {
+    const booking = {
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 2,
+      status: "CONFIRMED",
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+      update: vi.fn(),
+    };
+    const targetSlot = {
+      id: 11,
+      date: "2099-01-03",
+      startTime: "20:00:00",
+      status: "OPEN",
+      totalCapacity: 10,
+    };
+    const table = { id: 5, tableNumber: 2, seats: 4 };
+    const allocatedTable = { ...table, allocatedSeats: 3 };
+    const updatedBooking = {
+      id: 21,
+      hikerId: 7,
+      slotId: 11,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      allergyFlag: true,
+      allergyDescription: "Peanut allergy",
+      dietaryRequirements: [
+        { allergies: true, description: "Vegetarian" },
+      ],
+      slot: targetSlot,
+      tables: [
+        {
+          ...table,
+          BookingTable: { allocatedSeats: 3 },
+        },
+      ],
+    };
+
+    findByPkBooking
+      .mockResolvedValueOnce(booking)
+      .mockResolvedValueOnce(updatedBooking);
+    findByPkSlot
+      .mockResolvedValueOnce({
+        id: 10,
+        date: "2099-01-01",
+        startTime: "20:00:00",
+        status: "OPEN",
+        totalCapacity: 10,
+      })
+      .mockResolvedValueOnce(targetSlot);
+    sum.mockResolvedValue(null);
+    findFreeTables.mockResolvedValue([table]);
+    splitParty.mockReturnValue([allocatedTable]);
+
+    await expect(
+      modifyBookingForHiker({
+        bookingId: 21,
+        hikerId: 7,
+        slotId: 11,
+        numberOfPeople: 3,
+        allergyFlag: true,
+        allergyDescription: "  Peanut allergy  ",
+        dietaryRequirements: [
+          { allergies: true, description: "  Vegetarian  " },
+        ],
+      }),
+    ).resolves.toEqual({
+      id: 21,
+      hikerId: 7,
+      slotId: 11,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      allergyFlag: true,
+      allergyDescription: "Peanut allergy",
+      dietaryRequirements: [
+        { allergies: true, description: "Vegetarian" },
+      ],
+      slot: targetSlot,
+      tables: [{ id: 5, tableNumber: 2, allocatedSeats: 3 }],
+    });
+
+    expect(booking.update).toHaveBeenCalledWith(
+      {
+        slotId: 11,
+        numberOfPeople: 3,
+        allergyFlag: true,
+        allergyDescription: "Peanut allergy",
+        dietaryRequirements: [
+          { allergies: true, description: "Vegetarian" },
+        ],
+      },
+      { transaction: expect.anything() },
+    );
+    expect(findFreeTables).toHaveBeenCalledWith(
+      11,
+      expect.objectContaining({ excludeBookingId: 21 }),
+    );
+    expect(destroyBookingTables).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { bookingId: 21 } }),
+    );
+    expect(bulkCreate).toHaveBeenCalledWith(
+      [{ bookingId: 21, tableId: 5, allocatedSeats: 3 }],
+      expect.objectContaining({ validate: true }),
     );
   });
 });

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Op } from "sequelize";
 
 const { findByPk, findAll } = vi.hoisted(() => ({
   findByPk: vi.fn(),
@@ -107,6 +108,39 @@ describe("findFreeTables", () => {
         availableSeats: 3,
       },
     ]);
+  });
+
+  it("excludes the booking with excludeBookingId from occupied seats", async () => {
+    findByPk.mockResolvedValue({
+      tables: [table({ id: 1, tableNumber: 4, seats: 4 })],
+    });
+    findAll.mockResolvedValue([
+      {
+        id: 22,
+        tables: [{ id: 1, seats: 4, BookingTable: { allocatedSeats: 1 } }],
+      },
+    ]);
+
+    await expect(
+      findFreeTables(1, { excludeBookingId: 21 }),
+    ).resolves.toEqual([
+      {
+        id: 1,
+        tableNumber: 4,
+        totalSeats: 4,
+        occupiedSeats: 1,
+        seats: 3,
+        availableSeats: 3,
+      },
+    ]);
+
+    expect(findAll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { [Op.ne]: 21 },
+        }),
+      }),
+    );
   });
 
   it("distributes a booking across assigned tables", async () => {

@@ -158,6 +158,19 @@ describe("Slot Controller", () => {
     });
   });
 
+  it("should return 400 when the request body is missing in createSlot", async () => {
+    const req = mockReq();
+    const res = mockRes();
+
+    await createSlot(req, res);
+
+    expect(findAll).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "date, startTime, duration, and meal are required fields",
+    });
+  });
+
   it("should return 400 when no startTime is provided in createSlot", async () => {
     const req = mockReq({ body: { date: "2024-06-01" } });
     const res = mockRes();
@@ -500,6 +513,26 @@ describe("Slot Controller", () => {
     expect(res.json).toHaveBeenCalledWith({ error: "Slot not found" });
   });
 
+  it("should handle a missing request body in updateSlot", async () => {
+    const slot = {
+      id: 42,
+      date: "2024-06-01",
+      startTime: "12:00",
+      duration: 60,
+      update: vi.fn(),
+    };
+    const updatedSlot = { id: 42 };
+    findByPk.mockResolvedValueOnce(slot).mockResolvedValueOnce(updatedSlot);
+    const req = mockReq({ params: { id: "42" } });
+    const res = mockRes();
+
+    await updateSlot(req, res);
+
+    expect(slot.update).toHaveBeenCalledWith({});
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(updatedSlot);
+  });
+
   it("should reject an invalid duration when updating a slot", async () => {
     const slot = { update: vi.fn() };
     findByPk.mockResolvedValue(slot);
@@ -767,6 +800,19 @@ describe("Slot Controller", () => {
     });
   });
 
+  it("should return 400 when the request body is missing in copyTablesFromSlot", async () => {
+    const req = mockReq({ params: { id: 41 } });
+    const res = mockRes();
+
+    await copyTablesFromSlot(req, res);
+
+    expect(findByPk).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "sourceSlotId is required",
+    });
+  });
+
   it("should return 404 when the target slot is not found", async () => {
     findByPk.mockResolvedValue(null);
     const req = mockReq({ params: { id: 41 }, body: { sourceSlotId: 12 } });
@@ -814,6 +860,31 @@ describe("Slot Controller", () => {
     expect(targetSlot.setTables).not.toHaveBeenCalled();
     expect(targetSlot.update).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { sourceSlot: { id: 12 }, description: "missing" },
+    { sourceSlot: { id: 12, tables: null }, description: "null" },
+  ])(
+    "treats $description source tables as empty",
+    async ({ sourceSlot }) => {
+      const targetSlot = { id: 41, setTables: vi.fn(), update: vi.fn() };
+      findByPk.mockResolvedValueOnce(targetSlot).mockResolvedValueOnce(sourceSlot);
+      const req = mockReq({
+        params: { id: 41 },
+        body: { sourceSlotId: 12 },
+      });
+      const res = mockRes();
+
+      await copyTablesFromSlot(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({
+        error: "Source slot has no assigned tables to copy",
+      });
+      expect(targetSlot.setTables).not.toHaveBeenCalled();
+      expect(targetSlot.update).not.toHaveBeenCalled();
+    },
+  );
 
   it("should copy source tables and recalculate target capacity", async () => {
     const sourceTables = [
