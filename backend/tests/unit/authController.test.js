@@ -162,34 +162,15 @@ describe("Auth Controller", () => {
       expect(create).not.toHaveBeenCalled();
     });
 
-    it("rejects invalid email", async () => {
+    it.each([
+      { description: "invalid email", overrides: { email: "email" } },
+      {
+        description: "passwords shorter than 6 characters",
+        overrides: { password: "test" },
+      },
+    ])("rejects $description", async ({ overrides }) => {
       const req = {
-        body: {
-          firstName: "John",
-          lastName: "Doe",
-          email: "email",
-          password: "password",
-          phone: "3495867934",
-        },
-        session: {},
-      };
-      const res = mockRes();
-
-      await register(req, res);
-
-      expect(res.status).toHaveBeenCalledWith(400);
-      expect(create).not.toHaveBeenCalled();
-    });
-
-    it("rejects passwords less than 6 caracters", async () => {
-      const req = {
-        body: {
-          firstName: "John",
-          lastName: "Doe",
-          email: "john.doe@email.com",
-          password: "test",
-          phone: "3495867934",
-        },
+        body: { ...validRegisterBody, ...overrides },
         session: {},
       };
       const res = mockRes();
