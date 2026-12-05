@@ -14,7 +14,7 @@ sections:
 
 - Number of stories committed vs done : 6 vs 6
 - Total points committed vs done : 23 vs 23
-- Nr of hours planned vs spent (as a team) :
+- Nr of hours planned vs spent (as a team) : 85h 50m estimated vs 76h 01m spent
 
 **Remember**  a story is done ONLY if it fits the Definition of Done:
  
@@ -36,7 +36,7 @@ sections:
 
 | Story  | # Tasks | Points | Hours est. | Hours actual |
 |--------|---------|--------|------------|--------------|
-| _#0_   |     18    |    -   |     *       |        *      |
+| _#0_   |     19    |    -   |     33h 10m       |        29h      |
 | _#9_   |    6     |   5     |     8h 30m       |      8h 32m        |
 | _#10_   |    6     |   5     |    11h 30m        |       11h 19m       |
 | _#11_   |    5     |    3    |      7h      |      4h 55m        |
@@ -47,17 +47,17 @@ sections:
 
 > place technical tasks corresponding to story `#0` and leave out story points (not applicable in this case)
 
-- Hours per task <span style="color:red">per person</span> (average, standard deviation):
-- Total task estimation error ratio: sum of total hours estimation / sum of total hours spent -1:
+- Hours per task <span style="color:red">per person</span> (average, standard deviation): average: 1h 2m, standard deviation: 37m
+- Total task estimation error ratio: sum of total hours estimation / sum of total hours spent -1: +12.91%
 
   
 ## QUALITY MEASURES 
 
 - Unit Testing:
-  - Total hours estimated: 8h 30m
-  - Total hours spent: 7h 26m
-  - Nr of automated unit test cases: 681
-  - Coverage (if available): 100%
+  - Total hours estimated: 10h 30m
+  - Total hours spent: 9h 38m
+  - Nr of automated unit test cases: 1248 (Backend: 681, Frontend: 567)
+  - Coverage (if available): Backend: 100%; Frontend: statements: 99.24%, branches: 98.55%, functions: 99.80%, lines: 99.87%
 - Integration testing:
   - Total hours estimated: 8h
   - Total hours spent: 7h 17m
@@ -66,7 +66,7 @@ sections:
   - Total hours spent: 7h 31m
 - Code review: 
   - Total hours estimated: 5h
-  - Total hours spent: *
+  - Total hours spent: 4h 58m
 - Technical Debt management: 
   - Strategy adopted (summary): We use SonarCloud, connected to our GitHub repository, which analyses the code on every push and pull request. A pull request can be merged only if it passes the Quality Gate, so new code cannot introduce new bugs, vulnerabilities or serious code smells. After the first analysis, we fixed all the issues that made the Quality Gate fail. The remaining issues are prioritized by cost/benefit: we fix first those with low remediation time (low principal) and high severity (high interest).
   - Total hours estimated estimated at sprint planning: 4h 25m
