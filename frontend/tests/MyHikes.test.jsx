@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import MyHikes from '../src/pages/hiker/MyHikes.jsx';
+
 
 function jsonResponse(status, data) {
   return Promise.resolve({
@@ -111,3 +112,203 @@ describe('My hikes (MH-20 registered hikes)', () => {
     expect(screen.queryByRole('link', { name: /Register a hike/ })).not.toBeInTheDocument();
   });
 });
+
+// SAFE ARRIVAL UPDATE
+
+test('updates only the selected hike after confirming safe arrival', async () => {
+  const updatedHike = {
+    ...ongoingHike,
+    status: 'RETURNED',
+  };
+
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(
+      jsonResponse(200, [ongoingHike, returnedHike]),
+    )
+    .mockResolvedValueOnce(
+      jsonResponse(200, updatedHike),
+    );
+
+  vi.stubGlobal('fetch', fetchMock);
+
+  renderPage();
+
+  const ongoingCard = await screen.findByRole('article', {
+    name: ongoingHike.destination,
+  });
+
+  const returnedCard = screen.getByRole('article', {
+    name: returnedHike.destination,
+  });
+
+  const dialog = ongoingCard.querySelector('dialog');
+
+  // Provide native dialog methods for jsdom.
+  dialog.showModal = vi.fn(function () {
+    this.setAttribute('open', '');
+  });
+
+  dialog.close = vi.fn(function () {
+    this.removeAttribute('open');
+  });
+
+  fireEvent.click(within(ongoingCard).getByRole('button', {
+    name: 'Confirm safe arrival',
+  }));
+
+  fireEvent.click(within(dialog).getByRole('button', {
+    name: 'Confirm arrival',
+  }));
+
+  expect(await within(ongoingCard).findByText('Returned'))
+    .toBeInTheDocument();
+
+  expect(within(ongoingCard).queryByRole('button', {
+    name: 'Confirm safe arrival',
+  })).not.toBeInTheDocument();
+
+  expect(within(returnedCard).getByText('Returned'))
+    .toBeInTheDocument();
+
+  expect(screen.getAllByRole('article')).toHaveLength(2);
+
+  expect(ongoingCard)
+    .toHaveTextContent(ongoingHike.route);
+
+  expect(fetchMock).toHaveBeenNthCalledWith(
+    2,
+    `/api/hikes/${ongoingHike.id}/close`,
+    {
+      method: 'PATCH',
+      headers: undefined,
+      credentials: 'include',
+      body: undefined,
+    },
+  );
+
+  // Updating the hike must not require another GET request.
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+// MISSING AND INVALID INFORMATION
+
+test.each([
+  [null, 'invalid-date', null],
+  ['', undefined, 'invalid-waypoints'],
+  ['invalid-date', '', {}],
+])(
+  'handles missing and invalid hike information (%j, %j, %j)',
+  async (departureTime, expectedReturnTime, waypoints) => {
+    const hike = {
+      ...returnedHike,
+      departureTime,
+      expectedReturnTime,
+      waypoints,
+      route: null,
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse(200, [hike])),
+    );
+
+    renderPage();
+
+    const card = await screen.findByRole('article', {
+      name: hike.destination,
+    });
+
+    expect(within(card).getAllByText('Not available'))
+      .toHaveLength(2);
+
+    expect(within(card).queryByRole('heading', {
+      name: 'Waypoints',
+    })).not.toBeInTheDocument();
+
+    expect(within(card).queryByRole('heading', {
+      name: 'Planned route',
+    })).not.toBeInTheDocument();
+  },
+);
+
+// UNEXPECTED STATUS
+
+test('displays an unknown hike status without arrival actions', async () => {
+  const hike = {
+    ...ongoingHike,
+    status: 'UNKNOWN',
+  };
+
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(jsonResponse(200, [hike])),
+  );
+
+  renderPage();
+
+  const card = await screen.findByRole('article', {
+    name: hike.destination,
+  });
+
+  expect(within(card).getByText('UNKNOWN'))
+    .toBeInTheDocument();
+
+  expect(within(card).queryByRole('button', {
+    name: 'Confirm safe arrival',
+  })).not.toBeInTheDocument();
+});
+
+// FALLBACK ERROR
+
+test('displays a fallback error when the request has no message', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockRejectedValue({}),
+  );
+
+  renderPage();
+
+  expect(await screen.findByRole('alert'))
+    .toHaveTextContent('Could not load your hikes.');
+
+  expect(screen.queryByRole('status'))
+    .not.toBeInTheDocument();
+
+  expect(screen.queryByRole('article'))
+    .not.toBeInTheDocument();
+});
+
+// COMPONENT CLEANUP
+
+test.each(['success', 'failure'])(
+  'handles a pending request ending in %s after unmounting',
+  async (outcome) => {
+    let resolveRequest;
+    let rejectRequest;
+
+    const fetchMock = vi.fn(() => new Promise((resolve, reject) => {
+      resolveRequest = resolve;
+      rejectRequest = reject;
+    }));
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { unmount, container } = renderPage();
+
+    expect(screen.getByRole('status'))
+      .toHaveTextContent('Loading your hikes...');
+
+    unmount();
+
+    await act(async () => {
+      if (outcome === 'success') {
+        resolveRequest(await jsonResponse(200, [ongoingHike]));
+      } else {
+        rejectRequest(new Error('Request failed after unmount'));
+      }
+    });
+
+    expect(container).toBeEmptyDOMElement();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  },
+);
