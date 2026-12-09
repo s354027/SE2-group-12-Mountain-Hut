@@ -38,7 +38,7 @@ if (process.env.SERVE_FRONTEND === 'true') {
 // Session used for authentication (login/logout, role checks)
 app.use(session({
     secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
-    resave: false,
+    resave: process.env.NODE_ENV === 'development',
     saveUninitialized: false,
     cookie: {
         httpOnly: true,
