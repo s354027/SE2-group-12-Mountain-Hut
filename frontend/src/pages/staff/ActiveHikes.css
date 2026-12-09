@@ -5,6 +5,9 @@
   --hike-due-soon-foreground: #6b4600;
   --hike-overdue-background: #fde5e5;
   --hike-overdue-foreground: #8f1d1d;
+  /* MH-156: hikes registered but not started yet */
+  --hike-planned-background: #e3eefb;
+  --hike-planned-foreground: #1d4f86;
   max-width: 1120px;
   margin: 0 auto;
   padding: clamp(24px, 4vw, 48px) 24px;
@@ -88,6 +91,18 @@
 }
 
 .active-hike-filter--on-track[aria-pressed="true"] {
+  border-color: var(--hike-on-track-foreground);
+  background: var(--hike-on-track-background);
+  color: var(--hike-on-track-foreground);
+}
+
+.active-hike-filter--planned[aria-pressed="true"] {
+  border-color: var(--hike-planned-foreground);
+  background: var(--hike-planned-background);
+  color: var(--hike-planned-foreground);
+}
+
+.active-hike-filter--on-trail[aria-pressed="true"] {
   border-color: var(--hike-on-track-foreground);
   background: var(--hike-on-track-background);
   color: var(--hike-on-track-foreground);
@@ -188,6 +203,25 @@
   background: #fffefa;
 }
 
+.active-hike-card--planned {
+  border-left: 6px solid var(--hike-planned-foreground);
+}
+
+.active-hike-card--on-trail {
+  border-left: 6px solid var(--hike-on-track-foreground);
+}
+
+.active-hike-card--overdue {
+  border-left: 6px solid var(--hike-overdue-foreground);
+  background: #fffafa;
+}
+
+.active-hike-overdue-by {
+  color: var(--hike-overdue-foreground);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
 .active-hike-identity-label {
   display: flex;
   align-items: center;
@@ -240,6 +274,12 @@
   font-weight: 700;
 }
 
+.active-hike-status--planned {
+  background: var(--hike-planned-background);
+  color: var(--hike-planned-foreground);
+}
+
+.active-hike-status--on-trail,
 .active-hike-status--on-track {
   background: var(--hike-on-track-background);
   color: var(--hike-on-track-foreground);

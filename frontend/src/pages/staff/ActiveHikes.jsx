@@ -7,11 +7,21 @@ import "./ActiveHikes.css";
 const DUE_SOON_THRESHOLD_MS = 30 * 60 * 1000;
 const HIKES_PER_PAGE = 2;
 const REFRESH_INTERVAL_MS = 60 * 1000;
+// MH-156: hikes that have not started yet (planned) are told apart
+// from the ones in progress (on the trail) and from overdue ones (MH-24).
 const STATUS_FILTERS = [
   { value: "all", label: "All" },
-  { value: "on-track", label: "On track" },
+  { value: "planned", label: "Planned" },
+  { value: "on-trail", label: "On the trail" },
   { value: "overdue", label: "Overdue" },
 ];
+// Display order of the groups when every hike is shown: the most urgent first.
+const GROUP_ORDER = { overdue: 0, "on-trail": 1, planned: 2, unknown: 3 };
+const EMPTY_FILTER_MESSAGES = {
+  planned: "No planned hikes right now.",
+  "on-trail": "No hikes are currently on the trail.",
+  overdue: "No overdue hikes right now.",
+};
 
 function toTimestamp(value) {
   if (value === null || value === undefined || value === "") return Number.NaN;
@@ -30,20 +40,46 @@ function formatDateTime(value) {
   });
 }
 
-function getReturnStatus(value, now) {
-  const expectedReturn = toTimestamp(value);
+function formatDuration(ms) {
+  const totalMinutes = Math.max(1, Math.floor(ms / 60_000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes}m`;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+}
+
+/**
+ * Status of a registered (not yet closed) hike at time `now`:
+ * - planned: the departure time is still in the future;
+ * - overdue: the expected return time has passed;
+ * - on-trail: the hike has started and is not overdue
+ *   (labelled "Due soon" in the last 30 minutes before the expected return).
+ * A missing departure time is treated as already departed.
+ */
+export function getHikeStatus(hike, now) {
+  const departure = toTimestamp(hike.departureTime);
+  if (Number.isFinite(departure) && departure > now) {
+    return { key: "planned", label: "Planned", className: "planned" };
+  }
+
+  const expectedReturn = toTimestamp(hike.expectedReturnTime);
   if (!Number.isFinite(expectedReturn)) {
-    return { label: "Unknown", className: "unknown" };
+    return { key: "unknown", label: "Unknown", className: "unknown" };
   }
 
   const timeRemaining = expectedReturn - now;
   if (timeRemaining < 0) {
-    return { label: "Overdue", className: "overdue" };
+    return {
+      key: "overdue",
+      label: "Overdue",
+      className: "overdue",
+      overdueBy: formatDuration(-timeRemaining),
+    };
   }
   if (timeRemaining < DUE_SOON_THRESHOLD_MS) {
-    return { label: "Due soon", className: "due-soon" };
+    return { key: "on-trail", label: "Due soon", className: "due-soon" };
   }
-  return { label: "On track", className: "on-track" };
+  return { key: "on-trail", label: "On the trail", className: "on-trail" };
 }
 
 function getHikerName(hiker) {
@@ -51,9 +87,16 @@ function getHikerName(hiker) {
   return name || "Hiker details unavailable";
 }
 
-function getReturnTimestamp(hike) {
-  const timestamp = toTimestamp(hike.expectedReturnTime);
+function timestampOrLast(value) {
+  const timestamp = toTimestamp(value);
   return Number.isFinite(timestamp) ? timestamp : Number.POSITIVE_INFINITY;
+}
+
+// Planned hikes are ordered by departure, the others by expected return.
+function getSortTimestamp(hike, statusKey) {
+  return statusKey === "planned"
+    ? timestampOrLast(hike.departureTime)
+    : timestampOrLast(hike.expectedReturnTime);
 }
 
 export default function ActiveHikes() {
@@ -107,23 +150,24 @@ export default function ActiveHikes() {
     return () => window.clearInterval(intervalId);
   }, []);
 
-  const statusCounts = hikes.reduce(
-    (counts, hike) => {
-      const { className } = getReturnStatus(hike.expectedReturnTime, now);
-      if (className in counts) counts[className] += 1;
+  const hikesWithStatus = hikes.map((hike) => ({
+    hike,
+    status: getHikeStatus(hike, now),
+  }));
+  const statusCounts = hikesWithStatus.reduce(
+    (counts, { status }) => {
+      if (status.key in counts) counts[status.key] += 1;
       return counts;
     },
-    { "on-track": 0, overdue: 0 },
+    { planned: 0, "on-trail": 0, overdue: 0 },
   );
-  const visibleHikes = hikes
-    .filter(
-      (hike) =>
-        statusFilter === "all" ||
-        getReturnStatus(hike.expectedReturnTime, now).className ===
-          statusFilter,
-    )
+  const visibleHikes = hikesWithStatus
+    .filter(({ status }) => statusFilter === "all" || status.key === statusFilter)
     .sort(
-      (first, second) => getReturnTimestamp(first) - getReturnTimestamp(second),
+      (first, second) =>
+        GROUP_ORDER[first.status.key] - GROUP_ORDER[second.status.key] ||
+        getSortTimestamp(first.hike, first.status.key) -
+          getSortTimestamp(second.hike, second.status.key),
     );
   const pageCount = Math.ceil(visibleHikes.length / HIKES_PER_PAGE);
 
@@ -136,9 +180,6 @@ export default function ActiveHikes() {
     (pageNumber - 1) * HIKES_PER_PAGE,
     pageNumber * HIKES_PER_PAGE,
   );
-  const selectedFilterLabel = STATUS_FILTERS.find(
-    (filter) => filter.value === statusFilter,
-  )?.label;
 
   return (
     <section className="active-hikes-page">
@@ -147,7 +188,7 @@ export default function ActiveHikes() {
           <span className="active-hikes-eyebrow">STAFF MONITORING</span>
           <h1>Active hikes</h1>
           <p>
-            Review hikers with an open registration and their expected return
+            Review planned and ongoing hikes and their expected return
             times.
           </p>
         </div>
@@ -176,7 +217,7 @@ export default function ActiveHikes() {
             <div
               className="active-hike-filters"
               role="group"
-              aria-label="Filter hikes by return status"
+              aria-label="Filter hikes by status"
             >
               {STATUS_FILTERS.map((filter) => {
                 const count =
@@ -202,9 +243,6 @@ export default function ActiveHikes() {
                 );
               })}
             </div>
-            <p className="active-hikes-sort-note">
-              Sorted by expected return time, soonest first.
-            </p>
           </div>
 
           {visibleHikes.length === 0 ? (
@@ -212,11 +250,7 @@ export default function ActiveHikes() {
               className="active-hikes-message active-hikes-filter-empty"
               role="status"
             >
-              <p>
-                {statusFilter === "overdue"
-                  ? "No overdue hikes right now."
-                  : `No hikes are currently ${selectedFilterLabel?.toLowerCase()}.`}
-              </p>
+              <p>{EMPTY_FILTER_MESSAGES[statusFilter]}</p>
               <button
                 type="button"
                 className="active-hikes-show-all"
@@ -228,17 +262,13 @@ export default function ActiveHikes() {
           ) : (
             <>
               <motion.ul {...staggerContainerOnMount} className="active-hikes-list">
-                {pageHikes.map((hike) => {
-                  const returnStatus = getReturnStatus(
-                    hike.expectedReturnTime,
-                    now,
-                  );
-
+                {pageHikes.map(({ hike, status }) => {
                   return (
                     <li key={hike.id}>
                       <motion.article
                         {...staggerCard}
-                        className="active-hike-card"
+                        className={`active-hike-card active-hike-card--${status.key}`}
+                        aria-label={`${getHikerName(hike.hiker)}: ${status.label}`}
                       >
                         <header className="active-hike-card-heading">
                           <div className="active-hike-identity">
@@ -252,11 +282,16 @@ export default function ActiveHikes() {
                             <time dateTime={hike.expectedReturnTime}>
                               {formatDateTime(hike.expectedReturnTime)}
                             </time>
-                            {/*<span
-                            className={`active-hike-status active-hike-status--${returnStatus.className}`}
-                          >
-                            {returnStatus.label}
-                          </span>*/}
+                            <span
+                              className={`active-hike-status active-hike-status--${status.className}`}
+                            >
+                              {status.label}
+                            </span>
+                            {status.overdueBy && (
+                              <span className="active-hike-overdue-by">
+                                Overdue by {status.overdueBy}
+                              </span>
+                            )}
                           </div>
                         </header>
 
