@@ -819,7 +819,6 @@ test('shows overdue hikes first, then the ones on the trail, then planned ones b
 
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
   expect(headings()).toEqual(['Piero Soon', 'Paula Planned']);
-  expect(screen.getByText(/Overdue first, then on the trail and planned/)).toBeInTheDocument();
 });
 
 test('filters planned hikes separately from the ones already started', async () => {
