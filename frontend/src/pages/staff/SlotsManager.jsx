@@ -84,13 +84,11 @@ export default function SlotsManager() {
   }
 
   useEffect(() => {
-    loadSlots();
-    loadTables();
-
-    function handleTablesChanged() {
-      loadTables();
-      loadSlots();
+    async function handleTablesChanged() {
+      await Promise.all([loadSlots(), loadTables()]);
     }
+
+    handleTablesChanged(); // Initial load
 
     window.addEventListener('mountainhut:tables-changed', handleTablesChanged);
     return () => window.removeEventListener('mountainhut:tables-changed', handleTablesChanged);
@@ -409,13 +407,13 @@ export default function SlotsManager() {
         )}
         <div className="slot-tables-section">
           <div className="slot-tables-heading">
-            <label id="slot-tables-label">Tables</label>
+            <label id="slot-tables-label" htmlFor="slot-tables-dropdown">Tables</label>
             <span className="slot-capacity-value">Total capacity: <strong>{selectedCapacity} seats</strong></span>
           </div>
           {tablesError && <p role="alert" className="form-error">{tablesError}</p>}
           {!tablesError && tables.length === 0 && <p>No tables available. Add tables in the Tables manager first.</p>}
           {tables.length > 0 && (
-       <details ref={tablesDropdownRef} className="slot-tables-dropdown">
+       <details id="slot-tables-dropdown" ref={tablesDropdownRef} className="slot-tables-dropdown">
               <summary aria-labelledby="slot-tables-label">
                 {selectedTables.length === 0
                   ? 'Select tables'
