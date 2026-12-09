@@ -17,6 +17,8 @@ import publicRouter from './routes/public.routes.js';
 
 const app = express();
 
+app.disable('x-powered-by'); // Security: hide Express version
+
 // Allow requests from the frontend
 app.use(cors({
     origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
