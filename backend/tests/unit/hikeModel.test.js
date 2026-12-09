@@ -62,6 +62,11 @@ describe("Hike model (MH-20)", () => {
       await expect(buildHike({ status: "RETURNED" }).validate()).resolves.toBeDefined();
     });
 
+    // MH-156: a hike withdrawn by the hiker before departure
+    it("accepts CANCELLED", async () => {
+      await expect(buildHike({ status: "CANCELLED" }).validate()).resolves.toBeDefined();
+    });
+
     it("rejects an unknown status", async () => {
       await expect(buildHike({ status: "LOST" }).validate()).rejects.toThrow();
     });

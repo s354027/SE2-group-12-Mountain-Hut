@@ -859,3 +859,109 @@ describe("PATCH /api/hikes/:id/close", () => {
     expect((await models.Hike.findByPk(hike.id)).status).toBe("RETURNED");
   });
 });
+
+// MH-156: a hiker can cancel a hike that has not started yet
+describe("PATCH /api/hikes/:id/cancel", () => {
+  it("requires an authenticated hiker", async () => {
+    const hike = await createHike(users.hiker.id);
+
+    expect((await createBrowser(baseUrl)("PATCH", `/api/hikes/${hike.id}/cancel`)).status).toBe(401);
+    expect((await models.Hike.findByPk(hike.id)).status).toBe("ONGOING");
+  });
+
+  it.each(["employee", "warden"])("rejects the %s role", async (role) => {
+    const hike = await createHike(users.hiker.id);
+
+    const response = await (await loginAs(users[role]))("PATCH", `/api/hikes/${hike.id}/cancel`);
+
+    expect(response.status).toBe(403);
+    expect((await models.Hike.findByPk(hike.id)).status).toBe("ONGOING");
+  });
+
+  it("requires the hiker to have changed their password", async () => {
+    const hike = await createHike(users.pendingHiker.id);
+
+    const response = await (await loginAs(users.pendingHiker))("PATCH", `/api/hikes/${hike.id}/cancel`);
+
+    expect(response.status).toBe(403);
+    expect(response.data.code).toBe("PASSWORD_CHANGE_REQUIRED");
+    expect((await models.Hike.findByPk(hike.id)).status).toBe("ONGOING");
+  });
+
+  it("cancels the hiker's own hike that has not started yet", async () => {
+    const hike = await createHike(users.hiker.id, { departureHours: 3, returnHours: 8 });
+
+    const response = await (await loginAs(users.hiker))("PATCH", `/api/hikes/${hike.id}/cancel`);
+
+    expect(response.status).toBe(200);
+    expect(response.data).toMatchObject({ id: hike.id, hikerId: users.hiker.id, status: "CANCELLED" });
+    expect((await models.Hike.findByPk(hike.id)).status).toBe("CANCELLED");
+  });
+
+  it("rejects cancelling a hike that has already started", async () => {
+    const hike = await createHike(users.hiker.id, { departureHours: -1, returnHours: 3 });
+
+    const response = await (await loginAs(users.hiker))("PATCH", `/api/hikes/${hike.id}/cancel`);
+
+    expect(response.status).toBe(409);
+    expect(response.data.error).toBe("Hike has already started: confirm your safe arrival instead");
+    expect((await models.Hike.findByPk(hike.id)).status).toBe("ONGOING");
+  });
+
+  it.each(["RETURNED", "CANCELLED"])("rejects cancelling a hike that is already %s", async (status) => {
+    const hike = await createHike(users.hiker.id, { status });
+
+    const response = await (await loginAs(users.hiker))("PATCH", `/api/hikes/${hike.id}/cancel`);
+
+    expect(response.status).toBe(409);
+    expect(response.data.error).toBe("Hike is already closed");
+    expect((await models.Hike.findByPk(hike.id)).status).toBe(status);
+  });
+
+  it("does not let a hiker cancel another hiker's hike", async () => {
+    const otherHike = await createHike(users.otherHiker.id);
+
+    const response = await (await loginAs(users.hiker))("PATCH", `/api/hikes/${otherHike.id}/cancel`);
+
+    expect(response.status).toBe(404);
+    expect((await models.Hike.findByPk(otherHike.id)).status).toBe("ONGOING");
+  });
+
+  it("returns 404 for a hike that does not exist and 400 for an invalid id", async () => {
+    const browser = await loginAs(users.hiker);
+
+    expect((await browser("PATCH", "/api/hikes/9999/cancel")).status).toBe(404);
+    expect((await browser("PATCH", "/api/hikes/abc/cancel")).status).toBe(400);
+    expect((await browser("PATCH", "/api/hikes/0/cancel")).status).toBe(400);
+  });
+
+  it("cannot cancel a hike that was already marked as returned (and vice versa)", async () => {
+    const browser = await loginAs(users.hiker);
+    const hike = await createHike(users.hiker.id);
+
+    expect((await browser("PATCH", `/api/hikes/${hike.id}/cancel`)).status).toBe(200);
+    expect((await browser("PATCH", `/api/hikes/${hike.id}/close`)).status).toBe(409);
+    expect((await models.Hike.findByPk(hike.id)).status).toBe("CANCELLED");
+  });
+
+  it("frees the time window: a cancelled hike no longer blocks an overlapping registration", async () => {
+    const browser = await loginAs(users.hiker);
+    const hike = await createHike(users.hiker.id, { departureHours: 2, returnHours: 6 });
+    const overlapping = { destination: "Lago Chiaretto", ...hikeTimes(3, 5) };
+
+    expect((await browser("POST", "/api/hikes", overlapping)).status).toBe(409);
+    expect((await browser("PATCH", `/api/hikes/${hike.id}/cancel`)).status).toBe(200);
+    expect((await browser("POST", "/api/hikes", overlapping)).status).toBe(201);
+  });
+
+  it("keeps cancelled hikes in the hiker's own list", async () => {
+    const browser = await loginAs(users.hiker);
+    const hike = await createHike(users.hiker.id);
+    await browser("PATCH", `/api/hikes/${hike.id}/cancel`);
+
+    const response = await browser("GET", "/api/hikes/mine");
+
+    expect(response.status).toBe(200);
+    expect(response.data).toEqual([expect.objectContaining({ id: hike.id, status: "CANCELLED" })]);
+  });
+});
