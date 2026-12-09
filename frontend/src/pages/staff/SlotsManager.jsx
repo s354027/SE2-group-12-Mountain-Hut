@@ -83,12 +83,14 @@ export default function SlotsManager() {
     }
   }
 
-  useEffect(async () => {
-    async function handleTablesChanged() {
-      await Promise.all([loadSlots(), loadTables()]);
+  useEffect(() => {
+    function handleTablesChanged() {
+      Promise.all([loadSlots(), loadTables()]).catch((err) => {
+        console.error('Could not refresh slots and tables.', err);
+      });
     }
 
-    await handleTablesChanged(); // Initial load
+    handleTablesChanged(); // Initial load
 
     window.addEventListener('mountainhut:tables-changed', handleTablesChanged);
     return () => window.removeEventListener('mountainhut:tables-changed', handleTablesChanged);
