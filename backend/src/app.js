@@ -17,6 +17,8 @@ import publicRouter from './routes/public.routes.js';
 
 const app = express();
 
+app.disable('x-powered-by'); // Security: hide Express version
+
 // Allow requests from the frontend
 app.use(cors({
     origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
@@ -41,7 +43,7 @@ app.use(session({
     cookie: {
         httpOnly: true,
         sameSite: 'lax',
-        secure: false,
+        secure: process.env.NODE_ENV === 'production',
         maxAge: 8 * 60 * 60 * 1000,
     }
 }));
