@@ -113,6 +113,12 @@ test("emits a FULL hiker payload only once every required field is valid", () =>
   expect(onChange).toHaveBeenLastCalledWith(null);
   expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
 
+  fireEvent.change(screen.getByLabelText("Email *"), {
+    target: { value: "anna@example..com" },
+  });
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+
   fireEvent.change(screen.getByLabelText("Email *"), { target: { value: "anna@example.com" } });
   fireEvent.change(screen.getByLabelText("Mobile number *"), { target: { value: "3331234567" } });
 
