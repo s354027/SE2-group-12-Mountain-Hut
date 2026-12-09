@@ -167,7 +167,7 @@ test("copies onto an empty week without confirmation and shows the result", asyn
   expect(status).toHaveTextContent(`${weekLabel(TARGET_EMPTY)}: 3 slots created`);
   expect(status).toHaveTextContent("now in the calendar above");
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  expect(postedBody()).toEqual({ sourceWeekStart: PAST_WEEK, targetWeekStarts: [TARGET_EMPTY] });
+  expect(postedBody()).toEqual({ sourceWeekStart: PAST_WEEK, targetWeekStarts: [TARGET_EMPTY], copyMenus: false });
   expect(onCopied).toHaveBeenCalledOnce();
   expect(targetCheckbox(TARGET_EMPTY)).not.toBeChecked();
 });
@@ -262,7 +262,7 @@ test('allows selecting the current week when today is Monday', () => {
     expect(targetCheckbox('2030-07-08'))
       .toBeEnabled();
 
-    expect(screen.getAllByRole('checkbox'))
+    expect(within(screen.getByRole('group', { name: 'Copy to' })).getAllByRole('checkbox'))
       .toHaveLength(12);
   } finally {
     vi.useRealTimers();
@@ -353,4 +353,62 @@ test('displays a fallback error when the request has no message', async () => {
   expect(targetCheckbox(TARGET_EMPTY)).toBeChecked();
 
   expect(onCopied).not.toHaveBeenCalled();
+});
+
+// MH-154: copy the menus together with the slots
+function copyMenusCheckbox() {
+  return screen.getByRole("checkbox", { name: "Also copy the menus" });
+}
+
+test("offers an unchecked option to also copy the menus", () => {
+  renderPanel();
+  selectSource();
+  expect(copyMenusCheckbox()).not.toBeChecked();
+  expect(screen.getByText(/without affecting the original week/)).toBeInTheDocument();
+  expect(screen.getByLabelText("How it works")).toHaveTextContent("Menus are copied only if you tick");
+});
+
+test("copies the menus when the option is ticked and reports them", async () => {
+  fetch.mockImplementation(() => jsonResponse(201, {
+    sourceWeekStart: PAST_WEEK,
+    weeks: [{ weekStart: TARGET_EMPTY, replacedSlots: 0, createdSlots: [{ id: 50 }, { id: 51 }, { id: 52 }], copiedMenus: 2 }],
+  }));
+  renderPanel();
+  selectSource();
+  fireEvent.click(targetCheckbox(TARGET_EMPTY));
+  fireEvent.click(copyMenusCheckbox());
+  expect(summary()).toHaveTextContent(`You are copying 3 slots with their menus from ${weekLabel(PAST_WEEK)} to 1 week.`);
+  fireEvent.click(screen.getByRole("button", { name: "Copy to 1 week" }));
+
+  const status = await screen.findByRole("status");
+  expect(status).toHaveTextContent(`${weekLabel(TARGET_EMPTY)}: 3 slots created, 2 menus copied`);
+  expect(status).toHaveTextContent("You can edit the copied menus in the Menus page.");
+  expect(postedBody()).toEqual({ sourceWeekStart: PAST_WEEK, targetWeekStarts: [TARGET_EMPTY], copyMenus: true });
+});
+
+test("without the option only the slots are copied", async () => {
+  renderPanel();
+  selectSource();
+  fireEvent.click(targetCheckbox(TARGET_EMPTY));
+  fireEvent.click(copyMenusCheckbox());
+  fireEvent.click(copyMenusCheckbox());
+  expect(summary()).not.toHaveTextContent("with their menus");
+  fireEvent.click(screen.getByRole("button", { name: "Copy to 1 week" }));
+
+  const status = await screen.findByRole("status");
+  expect(status).not.toHaveTextContent("menus copied");
+  expect(status).not.toHaveTextContent("edit the copied menus");
+  expect(postedBody().copyMenus).toBe(false);
+});
+
+test("sends copyMenus also after confirming a replacement", async () => {
+  renderPanel();
+  selectSource();
+  fireEvent.click(targetCheckbox(TARGET_WITH_SLOTS));
+  fireEvent.click(copyMenusCheckbox());
+  fireEvent.click(screen.getByRole("button", { name: "Copy to 1 week" }));
+  fireEvent.click(screen.getByRole("button", { name: "Replace and copy" }));
+
+  await screen.findByRole("status");
+  expect(postedBody()).toEqual({ sourceWeekStart: PAST_WEEK, targetWeekStarts: [TARGET_WITH_SLOTS], copyMenus: true });
 });
