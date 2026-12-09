@@ -6,7 +6,7 @@ import { createHikeController } from '../controllers/hikeController.js';
 
 export function createHikeRouter({ Hike, User, sequelize }) {
   const router = Router();
-  const { getActiveHikes, createHike, getMyHikes, closeHike } = createHikeController({ Hike, User, sequelize });
+  const { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike } = createHikeController({ Hike, User, sequelize });
 
   // Every hike route requires a logged-in user; the role checks below
   // narrow down which role can reach each one.
@@ -36,6 +36,13 @@ export function createHikeRouter({ Hike, User, sequelize }) {
    * (MH-108/MH-22).
    */
   router.patch('/:id/close', requireRole('HIKER'), requirePasswordChanged, closeHike);
+
+  /**
+   * PATCH /api/hikes/:id/cancel
+   * Cancel one of the authenticated hiker's own hikes that has not started
+   * yet (MH-156).
+   */
+  router.patch('/:id/cancel', requireRole('HIKER'), requirePasswordChanged, cancelHike);
 
   return router;
 }

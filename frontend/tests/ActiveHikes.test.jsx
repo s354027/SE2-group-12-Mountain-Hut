@@ -144,7 +144,7 @@ test('paginates two hikes at a time, filters by status and orders by expected re
   ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /due soon/i })).not.toBeInTheDocument();
   expect(
-    screen.getByRole('group', { name: 'Filter hikes by return status' }),
+    screen.getByRole('group', { name: 'Filter hikes by status' }),
   ).toBeInTheDocument();
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   expect(
@@ -164,11 +164,16 @@ test('paginates two hikes at a time, filters by status and orders by expected re
     screen.getByRole('button', { name: '2' }),
   ).toHaveAttribute('aria-current', 'page');
 
-  fireEvent.click(screen.getByRole('button', { name: 'On track (1)' }));
+  // MH-156: "due soon" hikes are still on the trail, with their own badge.
+  fireEvent.click(screen.getByRole('button', { name: 'On the trail (2)' }));
 
-  expect(screen.getByRole('heading', { name: 'Alex Track' })).toBeInTheDocument();
-  expect(screen.queryByRole('heading', { name: 'Blair Soon' })).not.toBeInTheDocument();
-  expect(screen.getByText('1 hike')).toBeInTheDocument();
+  expect(
+    screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+  ).toEqual(['Blair Soon', 'Alex Track']);
+  expect(screen.queryByRole('heading', { name: 'Casey Late' })).not.toBeInTheDocument();
+  expect(screen.getByText('2 hikes')).toBeInTheDocument();
+  expect(screen.getByRole('article', { name: 'Blair Soon: Due soon' })).toBeInTheDocument();
+  expect(screen.getByRole('article', { name: 'Alex Track: On the trail' })).toBeInTheDocument();
   expect(
     screen.queryByRole('navigation', { name: 'Active hikes pages' }),
   ).not.toBeInTheDocument();
@@ -274,9 +279,9 @@ test.each([null, undefined, '', 'invalid-date'])(
     expect(screen.getByText('2 hikes'))
       .toBeInTheDocument();
 
-    // Hikes with unknown return status are not on track.
+    // Hikes with an unknown return status are not on the trail.
     fireEvent.click(screen.getByRole('button', {
-      name: 'On track (1)',
+      name: 'On the trail (1)',
     }));
 
     expect(screen.getByRole('heading', {
@@ -294,7 +299,7 @@ test.each([null, undefined, '', 'invalid-date'])(
 
 // EMPTY ON-TRACK FILTER
 
-test('shows an empty state when no hikes are on track', async () => {
+test('shows an empty state when no hikes are on the trail', async () => {
   const hike = {
     id: 1,
     hiker: { firstName: 'Mario', lastName: 'Rossi' },
@@ -316,11 +321,11 @@ test('shows an empty state when no hikes are on track', async () => {
   });
 
   fireEvent.click(screen.getByRole('button', {
-    name: 'On track',
+    name: 'On the trail',
   }));
 
   expect(screen.getByRole('status'))
-    .toHaveTextContent('No hikes are currently on track.');
+    .toHaveTextContent('No hikes are currently on the trail.');
 
   expect(screen.getByText('0 hikes'))
     .toBeInTheDocument();
@@ -495,27 +500,22 @@ test('updates return status filters as time passes', async () => {
     name: 'Ada Lovelace',
   });
 
-  expect(screen.getByRole('button', {
-    name: 'On track (1)',
-  })).toBeInTheDocument();
+  expect(screen.getByRole('article', { name: 'Ada Lovelace: On the trail' }))
+    .toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', {
-    name: 'On track (1)',
+    name: 'On the trail (1)',
   }));
 
-  // Advance into the "due soon" interval.
+  // Advance into the "due soon" interval: still on the trail, new badge.
   clock.mockReturnValue(initialTime + 20 * 60 * 1000);
 
   await act(async () => {
     updateClock();
   });
 
-  expect(screen.getByRole('status'))
-    .toHaveTextContent('No hikes are currently on track.');
-
-  expect(screen.getByRole('button', {
-    name: 'On track',
-  })).toBeInTheDocument();
+  expect(screen.getByRole('article', { name: 'Ada Lovelace: Due soon' }))
+    .toBeInTheDocument();
 
   // Advance beyond the expected return time.
   clock.mockReturnValue(initialTime + 41 * 60 * 1000);
@@ -523,6 +523,13 @@ test('updates return status filters as time passes', async () => {
   await act(async () => {
     updateClock();
   });
+
+  expect(screen.getByRole('status'))
+    .toHaveTextContent('No hikes are currently on the trail.');
+
+  expect(screen.getByRole('button', {
+    name: 'On the trail',
+  })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', {
     name: 'Overdue (1)',
@@ -736,3 +743,131 @@ test.each(['success', 'failure'])(
     expect(fetchMock).toHaveBeenCalledTimes(1);
   },
 );
+
+// MH-156: planned hikes vs hikes on the trail vs overdue hikes
+
+function hoursFromNow(hours) {
+  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+const STATUS_HIKES = [
+  {
+    id: 1,
+    hiker: { firstName: 'Paula', lastName: 'Planned' },
+    destination: 'Colle del Nivolet',
+    departureTime: hoursFromNow(3),
+    expectedReturnTime: hoursFromNow(8),
+  },
+  {
+    id: 2,
+    hiker: { firstName: 'Tom', lastName: 'Trail' },
+    destination: 'Lago Serrù',
+    departureTime: hoursFromNow(-2),
+    expectedReturnTime: hoursFromNow(2),
+  },
+  {
+    id: 3,
+    hiker: { firstName: 'Olga', lastName: 'Overdue' },
+    destination: 'Punta Bianca',
+    departureTime: hoursFromNow(-6),
+    expectedReturnTime: hoursFromNow(-1.5),
+  },
+  {
+    id: 4,
+    hiker: { firstName: 'Piero', lastName: 'Soon' },
+    destination: 'Rifugio Gastaldi',
+    departureTime: hoursFromNow(1),
+    expectedReturnTime: hoursFromNow(4),
+  },
+];
+
+async function renderStatusHikes() {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, STATUS_HIKES)));
+  render(<ActiveHikes />);
+  await screen.findByRole('heading', { name: 'Olga Overdue' });
+}
+
+function headings() {
+  return screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+}
+
+test('tells planned, on-the-trail and overdue hikes apart with badges and colors', async () => {
+  await renderStatusHikes();
+
+  const overdue = screen.getByRole('article', { name: 'Olga Overdue: Overdue' });
+  expect(overdue).toHaveClass('active-hike-card--overdue');
+  expect(within(overdue).getByText('Overdue', { selector: '.active-hike-status' }))
+    .toHaveClass('active-hike-status--overdue');
+  expect(within(overdue).getByText('Overdue by 1h 30m')).toBeInTheDocument();
+  expect(within(overdue).getByText('Expected return')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  const planned = screen.getByRole('article', { name: 'Piero Soon: Planned' });
+  expect(planned).toHaveClass('active-hike-card--planned');
+  expect(within(planned).getByText('Planned', { selector: '.active-hike-status' }))
+    .toHaveClass('active-hike-status--planned');
+  expect(within(planned).getByText('Planned departure')).toBeInTheDocument();
+  expect(within(planned).queryByText(/Overdue by/)).not.toBeInTheDocument();
+});
+
+test('shows overdue hikes first, then the ones on the trail, then planned ones by departure', async () => {
+  await renderStatusHikes();
+
+  expect(headings()).toEqual(['Olga Overdue', 'Tom Trail']);
+  expect(screen.getByRole('article', { name: 'Tom Trail: On the trail' }))
+    .toHaveClass('active-hike-card--on-trail');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(headings()).toEqual(['Piero Soon', 'Paula Planned']);
+});
+
+test('filters planned hikes separately from the ones already started', async () => {
+  await renderStatusHikes();
+
+  expect(screen.getByRole('button', { name: 'Planned (2)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'On the trail (1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Overdue (1)' })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Planned (2)' }));
+  expect(headings()).toEqual(['Piero Soon', 'Paula Planned']);
+  expect(screen.getByText('2 hikes')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'On the trail (1)' }));
+  expect(headings()).toEqual(['Tom Trail']);
+});
+
+test('shows a specific empty state when there are no planned hikes', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [STATUS_HIKES[1]])));
+  render(<ActiveHikes />);
+  await screen.findByRole('heading', { name: 'Tom Trail' });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Planned' }));
+
+  expect(screen.getByRole('status')).toHaveTextContent('No planned hikes right now.');
+});
+
+test('moves a planned hike to the trail once its departure time has passed', async () => {
+  const initialTime = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(initialTime);
+  const { updateClock } = mockHikeIntervals();
+  const hike = {
+    id: 1,
+    hiker: { firstName: 'Paula', lastName: 'Planned' },
+    destination: 'Colle del Nivolet',
+    departureTime: new Date(initialTime + 10 * 60 * 1000).toISOString(),
+    expectedReturnTime: new Date(initialTime + 5 * 60 * 60 * 1000).toISOString(),
+  };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [hike])));
+  render(<ActiveHikes />);
+
+  expect(await screen.findByRole('article', { name: 'Paula Planned: Planned' })).toBeInTheDocument();
+
+  clock.mockReturnValue(initialTime + 11 * 60 * 1000);
+  await act(async () => {
+    updateClock();
+  });
+
+  expect(screen.getByRole('article', { name: 'Paula Planned: On the trail' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'On the trail (1)' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Planned' })).toBeInTheDocument();
+});

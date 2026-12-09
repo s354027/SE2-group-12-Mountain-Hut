@@ -459,3 +459,47 @@ describe("Register a hike - access control", () => {
         expect(route[3]).toEqual(expect.any(Function));
     });
 });
+
+// MH-156: hikers can cancel a hike that has not started yet
+describe("Cancel a hike - access control", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        createHikeRouter({ Hike: {}, User: {} });
+    });
+
+    function cancelRoute() {
+        return router.patch.mock.calls.find(([path]) => path === "/:id/cancel");
+    }
+
+    it("registers PATCH /:id/cancel after authentication", () => {
+        const routeIndex = router.patch.mock.calls.findIndex(([path]) => path === "/:id/cancel");
+        expect(routeIndex).toBeGreaterThanOrEqual(0);
+
+        const authIndex = router.use.mock.calls.findIndex(([middleware]) => middleware === requireAuth);
+        expect(router.use.mock.invocationCallOrder[authIndex])
+            .toBeLessThan(router.patch.mock.invocationCallOrder[routeIndex]);
+    });
+
+    it("requires a password change check and a handler", () => {
+        const route = cancelRoute();
+        expect(route).toHaveLength(4);
+        expect(route[2]).toBe(requirePasswordChanged);
+        expect(route[3]).toEqual(expect.any(Function));
+    });
+
+    it("allows hikers", () => {
+        const res = mockRes();
+        const next = vi.fn();
+        cancelRoute()[1]({ session: { user: { id: 1, role: "HIKER" } } }, res, next);
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it.each(["EMPLOYEE", "WARDEN"])("denies %s", (role) => {
+        const res = mockRes();
+        const next = vi.fn();
+        cancelRoute()[1]({ session: { user: { id: 1, role } } }, res, next);
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(403);
+    });
+});

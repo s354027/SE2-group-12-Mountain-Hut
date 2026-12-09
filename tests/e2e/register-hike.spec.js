@@ -132,7 +132,7 @@ test.describe("MH-20 - Register a hike", () => {
 
             const card = hikeCard(page, "Monte Granero");
             await expect(card).toBeVisible();
-            await expect(card.locator(".my-hike-status")).toHaveText("Ongoing");
+            await expect(card.locator(".my-hike-status")).toHaveText("Planned");
             await expect(card.getByText("via the Granero lake", { exact: true })).toBeVisible();
             await expect(card.getByRole("listitem")).toHaveText([
                 "Rifugio Barbara Lowrie",

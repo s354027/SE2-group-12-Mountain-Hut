@@ -1,6 +1,30 @@
 import { test, expect } from "./fixtures.js";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+const requireBackend = createRequire(resolve("backend/package.json"));
+const { Sequelize } = requireBackend("sequelize");
 
 const HOUR = 60 * 60 * 1000;
+
+// MH-156: safe arrival can only be confirmed from the UI once the hike has
+// started. The API only accepts future departures, so the test moves the
+// departure of the new hike into the past directly in the E2E database.
+async function markHikeAsStarted(hikeId) {
+    const db = new Sequelize({
+        dialect: "sqlite",
+        storage: resolve("backend/data/e2e.sqlite"),
+        logging: false,
+    });
+    try {
+        await db.query(
+            "UPDATE hikes SET departureTime = :departureTime WHERE id = :id",
+            { replacements: { departureTime: new Date(Date.now() - HOUR), id: hikeId } },
+        );
+    } finally {
+        await db.close();
+    }
+}
 
 async function registerHiker(page) {
     await page.goto("/register");
@@ -50,6 +74,7 @@ test.describe("Confirm safe arrival", () => {
         destination = `Safe arrival test ${Date.now()}`;
         const hike = await createHike(page, destination);
         hikeId = hike.id;
+        await markHikeAsStarted(hikeId);
 
         await page.goto("/hikes");
         await expect(page.getByRole("heading", {

@@ -26,7 +26,7 @@ const mockReq = ({ body = undefined, params = {}, sessionUserId = 1 } = {}) => (
 
 const mockUserModel = {};
 
-const { getActiveHikes, createHike, getMyHikes, closeHike } = createHikeController({
+const { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike } = createHikeController({
   Hike: { findAll, findOne, create, findByPk, update },
   User: mockUserModel,
   sequelize: { transaction },
@@ -770,5 +770,102 @@ describe("Hike Controller - register a hike (MH-20) edge cases", () => {
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith([]);
     });
+  });
+});
+
+// MH-156: cancel a hike that has not started yet
+describe("Hike Controller - cancelHike", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(["abc", "0", "-1", "1.5"])("rejects invalid hike id %s", async (id) => {
+    const res = mockRes();
+
+    await cancelHike(mockReq({ params: { id }, sessionUserId: 7 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Invalid hike id" });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("cancels the hiker's own hike atomically, only before departure", async () => {
+    const hike = { id: 1, hikerId: 7, status: "CANCELLED" };
+    update.mockResolvedValue([1]);
+    findByPk.mockResolvedValue(hike);
+    const res = mockRes();
+    const before = Date.now();
+
+    await cancelHike(mockReq({ params: { id: "1" }, sessionUserId: 7 }), res);
+
+    expect(update).toHaveBeenCalledTimes(1);
+    const [values, { where }] = update.mock.calls[0];
+    expect(values).toEqual({ status: "CANCELLED" });
+    expect(where).toMatchObject({ id: 1, hikerId: 7, status: "ONGOING" });
+    const notBefore = where.departureTime[Op.gt];
+    expect(notBefore).toBeInstanceOf(Date);
+    expect(notBefore.getTime()).toBeGreaterThanOrEqual(before);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(hike);
+  });
+
+  it("returns 404 when the hike does not exist", async () => {
+    update.mockResolvedValue([0]);
+    findByPk.mockResolvedValue(null);
+    const res = mockRes();
+
+    await cancelHike(mockReq({ params: { id: "1" }, sessionUserId: 7 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ error: "Hike not found" });
+  });
+
+  it("returns 404 when the hike belongs to another hiker", async () => {
+    update.mockResolvedValue([0]);
+    findByPk.mockResolvedValue({ hikerId: 99, status: "ONGOING" });
+    const res = mockRes();
+
+    await cancelHike(mockReq({ params: { id: "1" }, sessionUserId: 7 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+
+  it.each(["RETURNED", "CANCELLED"])("returns 409 when the hike is already %s", async (status) => {
+    update.mockResolvedValue([0]);
+    findByPk.mockResolvedValue({ hikerId: 7, status });
+    const res = mockRes();
+
+    await cancelHike(mockReq({ params: { id: "1" }, sessionUserId: 7 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: "Hike is already closed" });
+  });
+
+  it("returns 409 when the hike has already started", async () => {
+    update.mockResolvedValue([0]);
+    findByPk.mockResolvedValue({ hikerId: 7, status: "ONGOING" });
+    const res = mockRes();
+
+    await cancelHike(mockReq({ params: { id: "1" }, sessionUserId: 7 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Hike has already started: confirm your safe arrival instead",
+    });
+  });
+
+  it("returns 500 when the query fails", async () => {
+    update.mockRejectedValue(new Error("db down"));
+    const res = mockRes();
+
+    await cancelHike(mockReq({ params: { id: "1" } }), res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: "Failed to cancel hike" });
   });
 });

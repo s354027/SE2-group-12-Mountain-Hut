@@ -178,5 +178,58 @@ export function createHikeController({ Hike, User, sequelize }) {
     }
   }
 
-  return { getActiveHikes, createHike, getMyHikes, closeHike };
+  /**
+   * PATCH /api/hikes/:id/cancel
+   * Cancels the authenticated hiker's own hike, only while it has not started
+   * yet (departure time in the future). A cancelled hike disappears from the
+   * staff monitoring list and no longer blocks overlapping registrations
+   * (MH-156).
+   */
+  async function cancelHike(req, res) {
+    const id = Number(req.params.id);
+    const hikerId = req.session.user.id;
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Invalid hike id' });
+    }
+
+    try {
+      // Ownership, status and "not started yet" are checked in the same
+      // atomic update, so a concurrent close or cancel cannot slip in between.
+      const [affectedCount] = await Hike.update(
+        { status: 'CANCELLED' },
+        {
+          where: {
+            id,
+            hikerId,
+            status: 'ONGOING',
+            departureTime: { [Op.gt]: new Date() }
+          }
+        }
+      );
+
+      const hike = await Hike.findByPk(id);
+
+      if (affectedCount > 0) {
+        return res.status(200).json(hike);
+      }
+
+      if (!hike || hike.hikerId !== hikerId) {
+        return res.status(404).json({ error: 'Hike not found' });
+      }
+
+      if (hike.status !== 'ONGOING') {
+        return res.status(409).json({ error: 'Hike is already closed' });
+      }
+
+      return res.status(409).json({
+        error: 'Hike has already started: confirm your safe arrival instead'
+      });
+    } catch (err) {
+      console.error('Error cancelling hike:', err);
+      return res.status(500).json({ error: 'Failed to cancel hike' });
+    }
+  }
+
+  return { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike };
 }

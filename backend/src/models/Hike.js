@@ -58,7 +58,7 @@ export function defineHike(sequelize) {
             allowNull: false,
             defaultValue: 'ONGOING',
             validate: {
-                isIn: [['ONGOING', 'RETURNED']]
+                isIn: [['ONGOING', 'RETURNED', 'CANCELLED']]
             }
         }
     }, {

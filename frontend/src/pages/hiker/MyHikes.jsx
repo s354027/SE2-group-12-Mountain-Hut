@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { api } from "../../api/client.js";
 import HikeArrivalConfirmation from "../../components/HikeArrivalConfirmation.jsx";
+import HikeCancellation, { isHikeNotStarted } from "../../components/HikeCancellation.jsx";
 import PhotoHeroBackdrop from "../../components/PhotoHeroBackdrop.jsx";
 import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from "../../motionPresets.js";
 import "./MyHikes.css";
@@ -16,8 +17,20 @@ function formatDateTime(value) {
   });
 }
 
+// MH-156: a registered hike that has not started yet is "Planned".
+function getStatusBadge(hike) {
+  if (hike.status === "RETURNED") return { label: "Returned", className: "returned" };
+  if (hike.status === "CANCELLED") return { label: "Cancelled", className: "cancelled" };
+  if (hike.status === "ONGOING") {
+    return isHikeNotStarted(hike)
+      ? { label: "Planned", className: "planned" }
+      : { label: "Ongoing", className: "ongoing" };
+  }
+  return { label: hike.status, className: "ongoing" };
+}
+
 function HikeCard({ hike, onHikeUpdated }) {
-  const returned = hike.status === "RETURNED";
+  const badge = getStatusBadge(hike);
   const waypoints = Array.isArray(hike.waypoints) ? hike.waypoints : [];
 
   return (
@@ -33,8 +46,8 @@ function HikeCard({ hike, onHikeUpdated }) {
           </span>
           <h2 id={`my-hike-title-${hike.id}`}>{hike.destination}</h2>
         </div>
-        <span className={`my-hike-status ${returned ? "my-hike-status--returned" : "my-hike-status--ongoing"}`}>
-          {returned ? "Returned" : hike.status === "ONGOING" ? "Ongoing" : hike.status}
+        <span className={`my-hike-status my-hike-status--${badge.className}`}>
+          {badge.label}
         </span>
       </header>
 
@@ -71,7 +84,13 @@ function HikeCard({ hike, onHikeUpdated }) {
 
       {hike.status === "ONGOING" && (
         <div className="my-hike-actions">
-          <HikeArrivalConfirmation hike={hike} onHikeUpdated={onHikeUpdated} />
+          {/* MH-156: before departure the hike can only be cancelled; once it
+              has started the hiker confirms their safe arrival (MH-22). */}
+          {isHikeNotStarted(hike) ? (
+            <HikeCancellation hike={hike} onHikeUpdated={onHikeUpdated} />
+          ) : (
+            <HikeArrivalConfirmation hike={hike} onHikeUpdated={onHikeUpdated} />
+          )}
         </div>
       )}
     </motion.article>
@@ -116,7 +135,7 @@ export default function MyHikes({ registrationAvailable = true }) {
           <div className="photo-hero-copy">
             <span className="photo-hero-eyebrow">HIKING ACTIVITIES</span>
             <h1>My hikes</h1>
-            <p>View your registered hikes and confirm your safe arrival.</p>
+            <p>View your registered hikes, cancel planned ones and confirm your safe arrival.</p>
           </div>
           {registrationAvailable && (
             <Link className="my-hikes-register" to="/hikes/new">

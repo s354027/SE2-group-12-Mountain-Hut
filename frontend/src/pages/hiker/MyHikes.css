@@ -101,6 +101,8 @@
 }
 .my-hike-status--ongoing { background: #fff1cc; color: #6b4600; }
 .my-hike-status--returned { background: #e5f3e8; color: #165b37; }
+.my-hike-status--planned { background: #e3eefb; color: #1d4f86; }
+.my-hike-status--cancelled { background: #ecebe6; color: #4b524d; }
 
 .my-hike-route, .my-hike-waypoints { margin-top: 16px; }
 .my-hike-route h3, .my-hike-waypoints h3, .my-hike-times dt {
@@ -130,7 +132,7 @@
 .my-hike-times > div { min-width: 0; padding: 12px 14px; border-radius: 10px; background: #eef1eb; }
 .my-hike-times dt i { margin-right: 4px; }
 .my-hike-times dd { margin: 0; color: var(--alpine-deep, #18382d); font-weight: 600; overflow-wrap: anywhere; }
-.my-hike-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; }
+.my-hike-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 
 @media (max-width: 560px) {
   .my-hikes-page { padding-left: 16px; padding-right: 16px; }
