@@ -448,6 +448,13 @@ test.describe("MH-21 - View active hikes", () => {
                 expectedReturnTime.toISOString()
             );
 
+            // MH-156: overdue hikes are highlighted with their own badge and color.
+            await expect(overdueHike).toHaveClass(/active-hike-card--overdue/);
+            await expect(overdueHike.locator(".active-hike-status"))
+                .toHaveText("Overdue");
+            await expect(overdueHike.locator(".active-hike-overdue-by"))
+                .toContainText("Overdue by");
+
             const displayedReturnTime = await returnTime.getAttribute("datetime");
 
             expect(new Date(displayedReturnTime).getTime())
@@ -470,6 +477,166 @@ test.describe("MH-21 - View active hikes", () => {
             } finally {
                 await db.close();
             }
+        }
+    });
+});
+
+// MH-156: planned hikes (not started yet) are told apart from the
+// ones on the trail, and a hiker can cancel a hike before it starts.
+test.describe("MH-156 - Different status on hikes", () => {
+    const HOUR = 60 * 60 * 1000;
+
+    async function createFutureHike(hikerPage, destination) {
+        const response = await hikerPage.request.post("/api/hikes", {
+            data: {
+                destination,
+                route: "Via the Chiaretto lake",
+                waypoints: [],
+                departureTime: new Date(Date.now() + 2 * HOUR).toISOString(),
+                expectedReturnTime: new Date(Date.now() + 8 * HOUR).toISOString()
+            }
+        });
+        expect(response.status(), await response.text()).toBe(201);
+        return response.json();
+    }
+
+    // Leaves no planned hike behind, whatever happened in the test.
+    async function cancelIfStillOngoing(hikerPage, hikeId) {
+        if (!hikeId) return;
+        const hikes = await (await hikerPage.request.get("/api/hikes/mine")).json();
+        if (hikes.find((hike) => hike.id === hikeId)?.status === "ONGOING") {
+            const response = await hikerPage.request.patch(`/api/hikes/${hikeId}/cancel`);
+            expect(response.status(), await response.text()).toBe(200);
+        }
+    }
+
+    test("employee sees planned hikes separately from hikes on the trail", async ({
+        page, browser, baseURL
+    }) => {
+        const hikerPage = await browser.newPage({ baseURL });
+        let hikeId;
+
+        try {
+            await registerHiker(hikerPage, "Planned", "Hiker");
+            hikeId = (await createFutureHike(hikerPage, "Monte Viso")).id;
+
+            await loginAsEmployee(page);
+            await page.goto("/staff/hikes/active");
+            await expect(page.locator(".active-hikes-count")).toHaveText("3 hikes");
+
+            const filters = page.getByRole("group", { name: "Filter hikes by status" });
+            await expect(filters.getByRole("button", { name: "Planned (1)" })).toBeVisible();
+            await expect(filters.getByRole("button", { name: "On the trail (2)" })).toBeVisible();
+
+            // Hikes already started come first, in green, with their badge.
+            const seeded = page.locator(".active-hike-card").filter({ hasText: "Rifugio Vittorio Sella" });
+            await expect(seeded).toHaveClass(/active-hike-card--on-trail/);
+            await expect(seeded.locator(".active-hike-status")).toHaveText("On the trail");
+
+            await filters.getByRole("button", { name: "Planned (1)" }).click();
+            await expect(page.locator(".active-hikes-count")).toHaveText("1 hike");
+
+            const planned = page.locator(".active-hike-card");
+            await expect(planned).toHaveCount(1);
+            await expect(planned).toHaveClass(/active-hike-card--planned/);
+            await expect(planned.getByRole("heading", { name: "Planned Hiker" })).toBeVisible();
+            await expect(planned.locator(".active-hike-status")).toHaveText("Planned");
+            await expect(planned.getByText("Monte Viso", { exact: true })).toBeVisible();
+        } finally {
+            try {
+                await cancelIfStillOngoing(hikerPage, hikeId);
+            } finally {
+                await hikerPage.close();
+            }
+        }
+    });
+
+    test("hiker cancels a hike that has not started and staff no longer see it", async ({
+        page, browser, baseURL
+    }) => {
+        const hikerPage = await browser.newPage({ baseURL });
+        let hikeId;
+
+        try {
+            await registerHiker(hikerPage, "Cancelling", "Hiker");
+            hikeId = (await createFutureHike(hikerPage, "Punta Gnifetti")).id;
+
+            await hikerPage.goto("/hikes");
+            const card = hikerPage.locator(".my-hike-card").filter({
+                has: hikerPage.getByRole("heading", { name: "Punta Gnifetti", exact: true })
+            });
+            await expect(card.locator(".my-hike-status")).toHaveText("Planned");
+            // Before departure the hike can only be cancelled, not confirmed as returned.
+            await expect(card.getByRole("button", { name: "Confirm safe arrival" })).toHaveCount(0);
+
+            await card.getByRole("button", { name: "Cancel hike" }).click();
+            const dialog = hikerPage.getByRole("dialog");
+            await expect(dialog).toBeVisible();
+            await expect(dialog).toContainText("Cancel this hike?");
+            await expect(dialog).toContainText("Punta Gnifetti");
+
+            // Changing their mind keeps the hike.
+            await dialog.getByRole("button", { name: "Keep hike" }).click();
+            await expect(dialog).toBeHidden();
+            await expect(card.locator(".my-hike-status")).toHaveText("Planned");
+
+            await card.getByRole("button", { name: "Cancel hike" }).click();
+            const responsePromise = hikerPage.waitForResponse((response) =>
+                response.url().endsWith(`/api/hikes/${hikeId}/cancel`));
+            await dialog.getByRole("button", { name: "Cancel hike" }).click();
+            expect((await responsePromise).status()).toBe(200);
+
+            await expect(dialog).toBeHidden();
+            await expect(card.locator(".my-hike-status")).toHaveText("Cancelled");
+            await expect(card.getByRole("button")).toHaveCount(0);
+
+            // The cancellation is persisted.
+            await hikerPage.reload();
+            await expect(card.locator(".my-hike-status")).toHaveText("Cancelled");
+
+            // Staff only see the seeded hikes again.
+            await loginAsEmployee(page);
+            await page.goto("/staff/hikes/active");
+            await expect(page.locator(".active-hikes-count")).toHaveText("2 hikes");
+            await expect(page.locator(".active-hike-card").filter({ hasText: "Punta Gnifetti" }))
+                .toHaveCount(0);
+            await expect(page.getByRole("button", { name: "Planned", exact: true })).toBeVisible();
+        } finally {
+            try {
+                await cancelIfStillOngoing(hikerPage, hikeId);
+            } finally {
+                await hikerPage.close();
+            }
+        }
+    });
+
+    test("a hike that has already started cannot be cancelled", async ({ browser, baseURL }) => {
+        const hikerPage = await browser.newPage({ baseURL });
+
+        try {
+            // The demo hiker's seeded hikes departed in the past.
+            await hikerPage.goto("/login");
+            await hikerPage.getByLabel("Email").fill("hiker.demo@mountainhut.local");
+            await hikerPage.getByLabel("Password", { exact: true }).fill("DemoHiker123");
+            await hikerPage.getByRole("button", { name: "Login" }).click();
+            await expect(hikerPage).toHaveURL("/");
+
+            await hikerPage.goto("/hikes");
+            const card = hikerPage.locator(".my-hike-card").filter({
+                has: hikerPage.getByRole("heading", { name: "Rifugio Vittorio Sella", exact: true })
+            });
+            await expect(card.locator(".my-hike-status")).toHaveText("Ongoing");
+            await expect(card.getByRole("button", { name: "Cancel hike" })).toHaveCount(0);
+            await expect(card.getByRole("button", { name: "Confirm safe arrival" })).toBeVisible();
+
+            const hikes = await (await hikerPage.request.get("/api/hikes/mine")).json();
+            const started = hikes.find((hike) => hike.destination === "Rifugio Vittorio Sella");
+            const response = await hikerPage.request.patch(`/api/hikes/${started.id}/cancel`);
+            expect(response.status()).toBe(409);
+            expect((await response.json()).error)
+                .toBe("Hike has already started: confirm your safe arrival instead");
+        } finally {
+            await hikerPage.close();
         }
     });
 });
