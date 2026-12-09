@@ -106,8 +106,15 @@ async function runScheduleTransaction(callback) {
   }
 }
 
-function validateInput({ sourceWeekStart, targetWeekStarts }) {
+function validateInput({ sourceWeekStart, targetWeekStarts, copyMenus, managerId }) {
   validateWeekStart(sourceWeekStart, 'sourceWeekStart');
+
+  if (typeof copyMenus !== 'boolean') {
+    throw new ScheduleCopyError(400, 'copyMenus must be a boolean');
+  }
+  if (copyMenus && (!Number.isSafeInteger(managerId) || managerId < 1)) {
+    throw new ScheduleCopyError(400, 'A valid managerId is required to copy menus');
+  }
 
   if (!Array.isArray(targetWeekStarts) || targetWeekStarts.length === 0) {
     throw new ScheduleCopyError(400, 'targetWeekStarts must be a non-empty array of dates');
@@ -123,7 +130,7 @@ function validateInput({ sourceWeekStart, targetWeekStarts }) {
   }
 }
 
-function serializeSlot(slot, tableIds) {
+function serializeSlot(slot, tableIds, menuCount = 0) {
   return {
     id: slot.id,
     date: slot.date,
@@ -132,7 +139,8 @@ function serializeSlot(slot, tableIds) {
     meal: slot.meal,
     totalCapacity: slot.totalCapacity,
     status: slot.status,
-    tableIds
+    tableIds,
+    menuCount
   };
 }
 
@@ -141,11 +149,21 @@ function serializeSlot(slot, tableIds) {
  * week listed in `targetWeekStarts`. All or nothing: if any target week has
  * bookings, no week is modified.
  *
- * @param {{ sourceWeekStart: string, targetWeekStarts: string[] }} input
+ * @param {{
+ *   sourceWeekStart: string,
+ *   targetWeekStarts: string[],
+ *   copyMenus?: boolean,  // MH-154: also copy each slot's menus
+ *   managerId?: number    // employee recorded as manager of the copied menus
+ * }} input
  * @returns {Promise<{ sourceWeekStart: string, weeks: Array }>}
  */
-export async function copyWeekSchedule({ sourceWeekStart, targetWeekStarts } = {}) {
-  validateInput({ sourceWeekStart, targetWeekStarts });
+export async function copyWeekSchedule({
+  sourceWeekStart,
+  targetWeekStarts,
+  copyMenus = false,
+  managerId
+} = {}) {
+  validateInput({ sourceWeekStart, targetWeekStarts, copyMenus, managerId });
 
   const { Slot, DiningTable, SlotTable, Booking, Menu } = models;
   const orderedTargets = [...targetWeekStarts].sort((a, b) => a.localeCompare(b));
@@ -169,6 +187,20 @@ export async function copyWeekSchedule({ sourceWeekStart, targetWeekStarts } = {
 
     if (sourceSlots.length === 0) {
       throw new ScheduleCopyError(400, 'Source week has no slots to copy');
+    }
+
+    // MH-154: menus of the source slots, read once and grouped by slot
+    const menusBySlot = new Map();
+    if (copyMenus) {
+      const sourceMenus = await Menu.findAll({
+        where: { slotId: { [Op.in]: sourceSlots.map((s) => s.id) } },
+        order: [['id', 'ASC']],
+        transaction
+      });
+      for (const menu of sourceMenus) {
+        if (!menusBySlot.has(menu.slotId)) menusBySlot.set(menu.slotId, []);
+        menusBySlot.get(menu.slotId).push(menu);
+      }
     }
 
     // 1. Check every target week before modifying anything
@@ -235,6 +267,7 @@ export async function copyWeekSchedule({ sourceWeekStart, targetWeekStarts } = {
 
       const offsetDays = daysBetween(sourceWeekStart, weekStart);
       const createdSlots = [];
+      let copiedMenus = 0;
 
       for (const source of sourceSlots) {
         const copy = await Slot.create({
@@ -254,10 +287,25 @@ export async function copyWeekSchedule({ sourceWeekStart, targetWeekStarts } = {
           );
         }
 
-        createdSlots.push(serializeSlot(copy, tableIds));
+        // MH-154: independent copies, editable later without touching the source menus
+        const menus = menusBySlot.get(source.id) ?? [];
+        if (menus.length > 0) {
+          await Menu.bulkCreate(
+            menus.map((menu) => ({
+              slotId: copy.id,
+              managerId,
+              description: menu.description,
+              price: menu.price
+            })),
+            { transaction }
+          );
+          copiedMenus += menus.length;
+        }
+
+        createdSlots.push(serializeSlot(copy, tableIds, menus.length));
       }
 
-      weeks.push({ weekStart, replacedSlots: existingIds.length, createdSlots });
+      weeks.push({ weekStart, replacedSlots: existingIds.length, createdSlots, copiedMenus });
     }
 
     return { sourceWeekStart, weeks };

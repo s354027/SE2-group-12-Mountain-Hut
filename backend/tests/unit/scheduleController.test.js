@@ -28,8 +28,10 @@ function mockRes() {
     return res;
 }
 
+const EMPLOYEE_ID = 7;
+
 function mockReq(body) {
-    return { body };
+    return { body, session: { user: { id: EMPLOYEE_ID, role: "EMPLOYEE" } } };
 }
 
 describe("copyWeek", () => {
@@ -219,7 +221,11 @@ describe("copyWeek", () => {
 
         await copyWeek(mockReq(input), res);
 
-        expect(copyWeekSchedule).toHaveBeenCalledWith(input);
+        expect(copyWeekSchedule).toHaveBeenCalledWith({
+            ...input,
+            copyMenus: false,
+            managerId: EMPLOYEE_ID
+        });
 
         expect(res.status).toHaveBeenCalledWith(201);
         expect(res.json).toHaveBeenCalledWith(result);
@@ -243,7 +249,11 @@ describe("copyWeek", () => {
 
         await copyWeek(mockReq(input), res);
 
-        expect(copyWeekSchedule).toHaveBeenCalledWith(input);
+        expect(copyWeekSchedule).toHaveBeenCalledWith({
+            ...input,
+            copyMenus: false,
+            managerId: EMPLOYEE_ID
+        });
 
         expect(res.status).toHaveBeenCalledWith(201);
         expect(res.json).toHaveBeenCalledWith(result);
@@ -267,7 +277,11 @@ describe("copyWeek", () => {
 
         await copyWeek(mockReq(input), res);
 
-        expect(copyWeekSchedule).toHaveBeenCalledWith(input);
+        expect(copyWeekSchedule).toHaveBeenCalledWith({
+            ...input,
+            copyMenus: false,
+            managerId: EMPLOYEE_ID
+        });
 
         expect(res.status).toHaveBeenCalledWith(409);
 
@@ -329,5 +343,42 @@ describe("copyWeek", () => {
             "Error copying weekly schedule:",
             error
         );
+    });
+    // MH-154: optional copyMenus flag
+    it("rejects a copyMenus value that is not a boolean", async () => {
+        const res = mockRes();
+
+        await copyWeek(mockReq({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: "yes"
+        }), res);
+
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "copyMenus must be a boolean"
+        });
+        expect(copyWeekSchedule).not.toHaveBeenCalled();
+    });
+
+    it("passes copyMenus and the logged-in employee as menu manager", async () => {
+        const res = mockRes();
+
+        const input = {
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: true
+        };
+        const result = { sourceWeekStart: input.sourceWeekStart, weeks: [] };
+        copyWeekSchedule.mockResolvedValue(result);
+
+        await copyWeek(mockReq(input), res);
+
+        expect(copyWeekSchedule).toHaveBeenCalledWith({
+            ...input,
+            managerId: EMPLOYEE_ID
+        });
+        expect(res.status).toHaveBeenCalledWith(201);
+        expect(res.json).toHaveBeenCalledWith(result);
     });
 });
