@@ -824,6 +824,29 @@ test("reloads tables and slots when table configuration changes", async () => {
   expect(fetch).toHaveBeenCalledTimes(4);
 });
 
+test("logs unexpected errors when refreshing slots and tables", async () => {
+  render(<SlotsManager />);
+  await screen.findByRole("checkbox", { name: /Table 1/ });
+
+  const unexpectedError = new Error("Unexpected refresh failure");
+  const promiseAllSpy = vi.spyOn(Promise, "all").mockRejectedValueOnce(unexpectedError);
+  const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    fireEvent(window, new Event("mountainhut:tables-changed"));
+
+    await waitFor(() => {
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "Could not refresh slots and tables.",
+        unexpectedError,
+      );
+    });
+  } finally {
+    promiseAllSpy.mockRestore();
+    consoleErrorSpy.mockRestore();
+  }
+});
+
 // CALENDAR NAVIGATION
 
 test("supports daily and weekly calendar navigation", async () => {
