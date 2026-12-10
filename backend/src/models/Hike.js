@@ -53,6 +53,17 @@ export function defineHike(sequelize) {
             allowNull: false
         },
 
+        // Number of people in the party, including the registering hiker
+        // (MH-23). Optional: the hiker may not provide it.
+        partySize: {
+            type: DataTypes.INTEGER,
+            allowNull: true,
+            validate: {
+                isInt: true,
+                min: 1
+            }
+        },
+
         status: {
             type: DataTypes.STRING,
             allowNull: false,
