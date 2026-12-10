@@ -154,7 +154,7 @@ async function seed() {
         status: 'ONGOING',
         partySize: 3,
         partyMembers: [
-          { name: 'Anna Rossi', phone: '+39 333 1234567', notes: 'Mountain guide' }
+          { firstName: 'Anna', lastName: 'Rossi', phone: '+39 333 1234567' }
         ]
       },
       {
@@ -189,7 +189,7 @@ async function seed() {
 
       for (const member of partyMembers) {
         await HikePartyMember.findOrCreate({
-          where: { hikeId: hike.id, name: member.name },
+          where: { hikeId: hike.id, firstName: member.firstName, lastName: member.lastName },
           defaults: { ...member, hikeId: hike.id },
           transaction
         });

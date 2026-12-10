@@ -110,32 +110,31 @@ describe("Hike model (MH-20)", () => {
 });
 
 describe("HikePartyMember model (MH-23)", () => {
-  it("only requires the hike and the member's name", async () => {
-    const member = HikePartyMember.build({ hikeId: 1, name: "Anna Rossi" });
+  function buildMember(overrides = {}) {
+    return HikePartyMember.build({ hikeId: 1, firstName: "Anna", lastName: "Rossi", ...overrides });
+  }
+
+  it("requires name and surname, the phone number is optional", async () => {
+    const member = buildMember();
 
     await expect(member.validate()).resolves.toBeDefined();
     expect(member.phone ?? null).toBeNull();
-    expect(member.notes ?? null).toBeNull();
   });
 
-  it("accepts optional phone and notes", async () => {
-    const member = HikePartyMember.build({
-      hikeId: 1,
-      name: "Anna Rossi",
-      phone: "+39 333 1234567",
-      notes: "registered mountain guide",
-    });
-
-    await expect(member.validate()).resolves.toBeDefined();
+  it("accepts a phone number", async () => {
+    await expect(buildMember({ phone: "+39 333 1234567" }).validate()).resolves.toBeDefined();
   });
 
-  it.each(["hikeId", "name"])("rejects a member without %s", async (field) => {
-    const member = HikePartyMember.build({ hikeId: 1, name: "Anna Rossi", [field]: null });
-
-    await expect(member.validate()).rejects.toThrow(field);
+  it.each(["hikeId", "firstName", "lastName"])("rejects a member without %s", async (field) => {
+    await expect(buildMember({ [field]: null }).validate()).rejects.toThrow(field);
   });
 
-  it("rejects an empty name", async () => {
-    await expect(HikePartyMember.build({ hikeId: 1, name: "" }).validate()).rejects.toThrow();
+  it.each(["firstName", "lastName"])("rejects an empty %s", async (field) => {
+    await expect(buildMember({ [field]: "" }).validate()).rejects.toThrow(field);
+  });
+
+  it("has no notes field", () => {
+    expect(HikePartyMember.getAttributes()).not.toHaveProperty("notes");
+    expect(HikePartyMember.getAttributes()).not.toHaveProperty("name");
   });
 });

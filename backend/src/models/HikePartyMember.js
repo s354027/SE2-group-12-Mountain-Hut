@@ -1,8 +1,9 @@
 /* class with sequelize */
 import { DataTypes } from 'sequelize';
 
-// A person taking part in a registered hike besides the registering hiker
-// (MH-23). The list can be partial: only the name is required.
+// A known person taking part in a registered hike besides the registering
+// hiker (MH-23): name, surname and an optional phone number. The list of
+// members can be partial.
 export function defineHikePartyMember(sequelize) {
     return sequelize.define('HikePartyMember', {
         id: {
@@ -16,7 +17,15 @@ export function defineHikePartyMember(sequelize) {
             allowNull: false
         },
 
-        name: {
+        firstName: {
+            type: DataTypes.STRING,
+            allowNull: false,
+            validate: {
+                notEmpty: true
+            }
+        },
+
+        lastName: {
             type: DataTypes.STRING,
             allowNull: false,
             validate: {
@@ -26,11 +35,6 @@ export function defineHikePartyMember(sequelize) {
 
         phone: {
             type: DataTypes.STRING,
-            allowNull: true
-        },
-
-        notes: {
-            type: DataTypes.TEXT,
             allowNull: true
         }
     }, {

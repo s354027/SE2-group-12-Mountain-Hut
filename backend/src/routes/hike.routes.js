@@ -6,7 +6,7 @@ import { createHikeController } from '../controllers/hikeController.js';
 
 export function createHikeRouter({ Hike, User, HikePartyMember, sequelize }) {
   const router = Router();
-  const { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike } = createHikeController({ Hike, User, HikePartyMember, sequelize });
+  const { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike, updateHikeParty } = createHikeController({ Hike, User, HikePartyMember, sequelize });
 
   // Every hike route requires a logged-in user; the role checks below
   // narrow down which role can reach each one.
@@ -43,6 +43,13 @@ export function createHikeRouter({ Hike, User, HikePartyMember, sequelize }) {
    * yet (MH-156).
    */
   router.patch('/:id/cancel', requireRole('HIKER'), requirePasswordChanged, cancelHike);
+
+  /**
+   * PUT /api/hikes/:id/party
+   * Provide or update the party size and the known party members of one of
+   * the authenticated hiker's own hikes, until the hike starts (MH-23).
+   */
+  router.put('/:id/party', requireRole('HIKER'), requirePasswordChanged, updateHikeParty);
 
   return router;
 }
