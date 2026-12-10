@@ -871,3 +871,39 @@ test('moves a planned hike to the trail once its departure time has passed', asy
   expect(screen.getByRole('button', { name: 'On the trail (1)' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Planned' })).toBeInTheDocument();
 });
+
+// MH-23: staff can see who is taking part in each hike
+test('shows the party of each active hike', async () => {
+  const withParty = {
+    id: 1,
+    hiker: { firstName: 'Ada', lastName: 'Lovelace' },
+    destination: 'Rifugio Gastaldi',
+    departureTime: '2000-07-14T06:00:00.000Z',
+    expectedReturnTime: '2099-07-14T18:00:00.000Z',
+    partySize: 4,
+    partyMembers: [
+      { id: 1, firstName: 'Anna', lastName: 'Rossi', phone: '+39 333 1234567' },
+      { id: 2, firstName: 'Marco', lastName: 'Bianchi', phone: null },
+    ],
+  };
+  const withoutParty = {
+    ...withParty,
+    id: 2,
+    hiker: { firstName: 'Grace', lastName: 'Hopper' },
+    partySize: null,
+    partyMembers: [],
+  };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [withParty, withoutParty])));
+  render(<ActiveHikes />);
+
+  const adaCard = (await screen.findByRole('heading', { name: 'Ada Lovelace' })).closest('article');
+  expect(within(adaCard).getByRole('heading', { name: 'Party' })).toBeInTheDocument();
+  expect(adaCard).toHaveTextContent('4 people (including the registering hiker)');
+  expect(within(adaCard).getByRole('link', { name: '+39 333 1234567' }))
+    .toHaveAttribute('href', 'tel:+39 333 1234567');
+  expect(adaCard).toHaveTextContent('Marco Bianchi');
+  expect(adaCard).toHaveTextContent('1 person not named');
+
+  const graceCard = screen.getByRole('heading', { name: 'Grace Hopper' }).closest('article');
+  expect(within(graceCard).getByText('Not specified')).toBeInTheDocument();
+});

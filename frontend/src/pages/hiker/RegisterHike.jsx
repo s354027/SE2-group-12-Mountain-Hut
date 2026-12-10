@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { api } from "../../api/client.js";
 import PhotoHeroBackdrop from "../../components/PhotoHeroBackdrop.jsx";
+import { HikePartyFields, buildPartyPayload, emptyParty } from "../../components/HikeParty.jsx";
 import { fadeInUpOnMount, navHover } from "../../motionPresets.js";
 import "./RegisterHike.css";
 
@@ -37,6 +38,8 @@ export default function RegisterHike() {
   const [selectedHikeId, setSelectedHikeId] = useState("");
   const [departureTime, setDepartureTime] = useState("");
   const [expectedReturnTime, setExpectedReturnTime] = useState("");
+  // MH-23: optional party size and partial list of known party members.
+  const [party, setParty] = useState(emptyParty);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [earliestDeparture] = useState(() =>
@@ -99,6 +102,12 @@ export default function RegisterHike() {
       return;
     }
 
+    const partyResult = buildPartyPayload(party);
+    if (partyResult.error) {
+      setError(partyResult.error);
+      return;
+    }
+
     const payload = {
       destination: normalizedDestination,
       route: route.trim() || null,
@@ -108,6 +117,8 @@ export default function RegisterHike() {
         .filter(Boolean),
       departureTime: departure.toISOString(),
       expectedReturnTime: expectedReturn.toISOString(),
+      // The party is sent only when the hiker gave its size (MH-23).
+      ...(partyResult.party.partySize !== null ? partyResult.party : {}),
     };
 
     setIsSubmitting(true);
@@ -132,7 +143,7 @@ export default function RegisterHike() {
           <div className="photo-hero-copy">
             <span className="photo-hero-eyebrow">HIKING ACTIVITIES</span>
             <h1>Hike Registration</h1>
-            <p>Register your planned hike before departure.</p>
+            <p>Register your planned hike and your party before departure.</p>
           </div>
         </div>
       </motion.header>
@@ -244,6 +255,13 @@ export default function RegisterHike() {
             />
           </div>
         </div>
+
+        <HikePartyFields
+          value={party}
+          onChange={setParty}
+          disabled={isSubmitting}
+          idPrefix="register-hike-party"
+        />
 
         {error && (
           <p className="form-error m-0" role="alert">

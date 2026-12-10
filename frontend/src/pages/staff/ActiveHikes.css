@@ -380,3 +380,9 @@
   }
 
 }
+
+/* MH-23: party section of an active hike card */
+.active-hike-party {
+  margin-top: 10px;
+  padding-top: 10px;
+}

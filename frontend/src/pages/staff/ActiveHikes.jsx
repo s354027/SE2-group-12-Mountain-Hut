@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { api } from "../../api/client.js";
+import { HikePartySummary } from "../../components/HikeParty.jsx";
 import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from "../../motionPresets.js";
 import "./ActiveHikes.css";
 
@@ -328,6 +329,9 @@ export default function ActiveHikes() {
                             <p>None specified.</p>
                           )}
                         </section>
+
+                        {/* MH-23: who is taking part in the hike */}
+                        <HikePartySummary hike={hike} className="active-hike-party" />
                       </motion.article>
                     </li>
                   );
