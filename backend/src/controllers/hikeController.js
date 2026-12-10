@@ -1,10 +1,92 @@
 import { Op, Transaction } from 'sequelize';
 
-export function createHikeController({ Hike, User, sequelize }) {
+// Upper bound on the declared party size, to reject obviously wrong input.
+export const MAX_HIKE_PARTY_SIZE = 50;
+
+function optionalTrimmedString(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * Validates the optional party information of a hike (MH-23).
+ * - partySize: optional, counts everyone taking part including the
+ *   registering hiker (integer between 1 and MAX_HIKE_PARTY_SIZE).
+ * - members: optional, possibly partial list of the other people in the
+ *   party ({ name, phone?, notes? }). Since the registering hiker is already
+ *   counted, at most partySize - 1 members can be listed, and partySize is
+ *   required whenever members are provided.
+ * Returns { error } or { partySize, members }.
+ */
+export function validateParty(body) {
+  const rawPartySize = body.partySize ?? null;
+  const rawMembers = body.members ?? [];
+
+  let partySize = null;
+  if (rawPartySize !== null) {
+    if (!Number.isInteger(rawPartySize) || rawPartySize < 1) {
+      return { error: 'partySize must be a positive integer' };
+    }
+    if (rawPartySize > MAX_HIKE_PARTY_SIZE) {
+      return { error: `partySize cannot exceed ${MAX_HIKE_PARTY_SIZE}` };
+    }
+    partySize = rawPartySize;
+  }
+
+  if (!Array.isArray(rawMembers)) {
+    return { error: 'members must be an array' };
+  }
+
+  const members = [];
+  for (const member of rawMembers) {
+    if (!member || typeof member !== 'object' || Array.isArray(member)) {
+      return { error: 'Each party member must be an object' };
+    }
+
+    if (typeof member.name !== 'string' || !member.name.trim()) {
+      return { error: 'Each party member must have a name' };
+    }
+
+    for (const field of ['phone', 'notes']) {
+      const value = member[field];
+      if (value !== undefined && value !== null && typeof value !== 'string') {
+        return { error: `Invalid party member ${field}` };
+      }
+    }
+
+    members.push({
+      name: member.name.trim(),
+      phone: optionalTrimmedString(member.phone),
+      notes: optionalTrimmedString(member.notes)
+    });
+  }
+
+  if (members.length > 0 && partySize === null) {
+    return { error: 'partySize is required when party members are provided' };
+  }
+
+  if (partySize !== null && members.length > partySize - 1) {
+    return {
+      error: 'Too many party members for the declared party size (the party size includes you)'
+    };
+  }
+
+  return { partySize, members };
+}
+
+export function createHikeController({ Hike, User, HikePartyMember, sequelize }) {
+  // Party members listed with the hike, in the order they were entered (MH-23).
+  const partyMembersInclude = {
+    model: HikePartyMember,
+    as: 'partyMembers',
+    attributes: ['id', 'name', 'phone', 'notes']
+  };
+  const partyMembersOrder = [{ model: HikePartyMember, as: 'partyMembers' }, 'id', 'ASC'];
+
   /**
    * GET /api/hikes/active
    * Lists ongoing hikes (not yet returned), with the hiker's identity and
-   * contacts, sorted by expected return time. Staff only (MH-91/MH-122).
+   * contacts and the party (MH-23), sorted by expected return time.
+   * Staff only (MH-91/MH-122).
    */
   async function getActiveHikes(req, res) {
     try {
@@ -15,9 +97,10 @@ export function createHikeController({ Hike, User, sequelize }) {
             model: User,
             as: 'hiker',
             attributes: ['id', 'firstName', 'lastName', 'phone', 'email', 'emergencyContact']
-          }
+          },
+          partyMembersInclude
         ],
-        order: [['expectedReturnTime', 'ASC']]
+        order: [['expectedReturnTime', 'ASC'], partyMembersOrder]
       });
 
       return res.status(200).json(hikes);
@@ -31,6 +114,8 @@ export function createHikeController({ Hike, User, sequelize }) {
    * POST /api/hikes
    * Registers a new hike for the authenticated hiker. The departure must be
    * in the future, come after it, and not overlap another ongoing hike (MH-107).
+   * Optionally carries the party size and a partial list of the party
+   * members (MH-23), saved in the same transaction.
    */
   async function createHike(req, res) {
     const body = req.body;
@@ -78,8 +163,13 @@ export function createHikeController({ Hike, User, sequelize }) {
       return res.status(400).json({ error: 'expectedReturnTime must be after departureTime' });
     }
 
+    const party = validateParty(body);
+    if (party.error) {
+      return res.status(400).json({ error: party.error });
+    }
+
     try {
-      const hike = await sequelize.transaction(
+      const result = await sequelize.transaction(
         { type: Transaction.TYPES.IMMEDIATE },
         async transaction => {
           const overlappingHike = await Hike.findOne({
@@ -92,24 +182,41 @@ export function createHikeController({ Hike, User, sequelize }) {
             transaction
           });
 
-          if (overlappingHike) return null;
+          if (overlappingHike) return { overlapping: true };
 
-          return Hike.create({
+          const created = await Hike.create({
             hikerId: req.session.user.id,
             destination: destination.trim(),
             route: normalizedRoute,
             waypoints: waypoints.map(point => point.trim()),
             departureTime: departure,
-            expectedReturnTime: expectedReturn
+            expectedReturnTime: expectedReturn,
+            partySize: party.partySize
           }, { transaction });
+
+          if (party.members.length > 0) {
+            await HikePartyMember.bulkCreate(
+              party.members.map(member => ({ ...member, hikeId: created.id })),
+              { transaction }
+            );
+          }
+
+          // Return the hike in the same shape as GET /mine and /active.
+          const hike = await Hike.findByPk(created.id, {
+            include: [partyMembersInclude],
+            order: [partyMembersOrder],
+            transaction
+          });
+
+          return { overlapping: false, hike };
         }
       );
 
-      if (!hike) {
+      if (result.overlapping) {
         return res.status(409).json({ error: 'You already have a hike scheduled during this time' });
       }
 
-      return res.status(201).json(hike);
+      return res.status(201).json(result.hike);
     } catch (err) {
       if (err.name === 'SequelizeValidationError') {
         return res.status(400).json({ error: 'Invalid hike data' });
@@ -122,13 +229,15 @@ export function createHikeController({ Hike, User, sequelize }) {
 
   /**
    * GET /api/hikes/mine
-   * Lists all hikes registered by the authenticated hiker (MH-107).
+   * Lists all hikes registered by the authenticated hiker (MH-107), each
+   * with its party (MH-23).
    */
   async function getMyHikes(req, res) {
     try {
       const hikes = await Hike.findAll({
         where: { hikerId: req.session.user.id },
-        order: [['departureTime', 'DESC']]
+        include: [partyMembersInclude],
+        order: [['departureTime', 'DESC'], partyMembersOrder]
       });
 
       return res.status(200).json(hikes);

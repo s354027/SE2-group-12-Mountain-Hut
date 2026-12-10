@@ -61,7 +61,7 @@ app.use('/api/admin', createAdminRouter(models));
 app.use('/api/availability', availabilityRouter);
 app.use('/api/bookings', bookingRouter);
 app.use('/api/hikers', createHikerRouter({ User: models.User, sequelize }));
-app.use('/api/hikes', createHikeRouter({ Hike: models.Hike, User: models.User, sequelize }));
+app.use('/api/hikes', createHikeRouter({ Hike: models.Hike, User: models.User, HikePartyMember: models.HikePartyMember, sequelize }));
 app.use('/api/slots', createSlotRouter(models));
 app.use('/api/tables', createTableRouter(models));
 app.use('/api/menus', menuRouter);
