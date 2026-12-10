@@ -1,11 +1,13 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { Sequelize } from "sequelize";
 import { defineHike } from "../../src/models/Hike.js";
+import { defineHikePartyMember } from "../../src/models/HikePartyMember.js";
 
 // build() and validate() never touch the database, so an in-memory
 // connection that is never synced is enough to exercise the model.
 const sequelize = new Sequelize({ dialect: "sqlite", storage: ":memory:", logging: false });
 const Hike = defineHike(sequelize);
+const HikePartyMember = defineHikePartyMember(sequelize);
 
 afterAll(async () => {
   await sequelize.close();
@@ -86,5 +88,54 @@ describe("Hike model (MH-20)", () => {
       await expect(hike.validate()).resolves.toBeDefined();
       expect(hike.route).toBeNull();
     });
+  });
+
+  // MH-23: the party size counts everyone, including the registering hiker
+  describe("partySize", () => {
+    it("is optional", async () => {
+      const hike = buildHike();
+
+      await expect(hike.validate()).resolves.toBeDefined();
+      expect(hike.partySize ?? null).toBeNull();
+    });
+
+    it("accepts a positive integer", async () => {
+      await expect(buildHike({ partySize: 3 }).validate()).resolves.toBeDefined();
+    });
+
+    it.each([0, -2, 1.5])("rejects %s", async (partySize) => {
+      await expect(buildHike({ partySize }).validate()).rejects.toThrow();
+    });
+  });
+});
+
+describe("HikePartyMember model (MH-23)", () => {
+  it("only requires the hike and the member's name", async () => {
+    const member = HikePartyMember.build({ hikeId: 1, name: "Anna Rossi" });
+
+    await expect(member.validate()).resolves.toBeDefined();
+    expect(member.phone ?? null).toBeNull();
+    expect(member.notes ?? null).toBeNull();
+  });
+
+  it("accepts optional phone and notes", async () => {
+    const member = HikePartyMember.build({
+      hikeId: 1,
+      name: "Anna Rossi",
+      phone: "+39 333 1234567",
+      notes: "registered mountain guide",
+    });
+
+    await expect(member.validate()).resolves.toBeDefined();
+  });
+
+  it.each(["hikeId", "name"])("rejects a member without %s", async (field) => {
+    const member = HikePartyMember.build({ hikeId: 1, name: "Anna Rossi", [field]: null });
+
+    await expect(member.validate()).rejects.toThrow(field);
+  });
+
+  it("rejects an empty name", async () => {
+    await expect(HikePartyMember.build({ hikeId: 1, name: "" }).validate()).rejects.toThrow();
   });
 });

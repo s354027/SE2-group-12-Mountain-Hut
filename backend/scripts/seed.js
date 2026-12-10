@@ -66,7 +66,7 @@ async function seed() {
    * Adds demo users, tables, and slots for the next seven days to the database.
    */
   await sequelize.transaction(async transaction => {
-    const { User, DiningTable, Slot, Menu, Hike } = models;
+    const { User, DiningTable, Slot, Menu, Hike, HikePartyMember } = models;
     const usersByEmail = {};
 
     for (const definition of userDefinitions) {
@@ -151,7 +151,11 @@ async function seed() {
         waypoints: ['Lago Serrù', 'Colle del Nivolet'],
         departureTime: new Date(now.getTime() - 2 * 60 * 60 * 1000),
         expectedReturnTime: new Date(now.getTime() + 3 * 60 * 60 * 1000),
-        status: 'ONGOING'
+        status: 'ONGOING',
+        partySize: 3,
+        partyMembers: [
+          { name: 'Anna Rossi', phone: '+39 333 1234567', notes: 'Mountain guide' }
+        ]
       },
       {
         hikerId: demoHiker.id,
@@ -164,7 +168,7 @@ async function seed() {
       }
     ];
 
-    for (const definition of hikeDefinitions) {
+    for (const { partyMembers = [], ...definition } of hikeDefinitions) {
       const [hike, created] = await Hike.findOrCreate({
         where: {
           hikerId: definition.hikerId,
@@ -178,8 +182,17 @@ async function seed() {
         await hike.update({
           departureTime: definition.departureTime,
           expectedReturnTime: definition.expectedReturnTime,
-          status: definition.status
+          status: definition.status,
+          partySize: definition.partySize ?? null
         }, { transaction });
+      }
+
+      for (const member of partyMembers) {
+        await HikePartyMember.findOrCreate({
+          where: { hikeId: hike.id, name: member.name },
+          defaults: { ...member, hikeId: hike.id },
+          transaction
+        });
       }
     }
   });
