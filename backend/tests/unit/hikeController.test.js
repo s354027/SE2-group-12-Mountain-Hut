@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { Op, Transaction } from "sequelize";
-import { createHikeController } from "../../src/controllers/hikeController.js";
+import { createHikeController, MAX_HIKE_PARTY_SIZE } from "../../src/controllers/hikeController.js";
 
-const { findAll, findOne, create, findByPk, update, transaction } = vi.hoisted(() => ({
+const { findAll, findOne, create, findByPk, update, bulkCreate, transaction } = vi.hoisted(() => ({
   findAll: vi.fn(),
   findOne: vi.fn(),
   create: vi.fn(),
   findByPk: vi.fn(),
   update: vi.fn(),
+  bulkCreate: vi.fn(),
   transaction: vi.fn((_options, callback) => callback({})),
 }));
 
@@ -25,12 +26,16 @@ const mockReq = ({ body = undefined, params = {}, sessionUserId = 1 } = {}) => (
 });
 
 const mockUserModel = {};
+const mockHikePartyMemberModel = { bulkCreate };
 
 const { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike } = createHikeController({
   Hike: { findAll, findOne, create, findByPk, update },
   User: mockUserModel,
+  HikePartyMember: mockHikePartyMemberModel,
   sequelize: { transaction },
 });
+
+const partyMembersOrder = [{ model: mockHikePartyMemberModel, as: "partyMembers" }, "id", "ASC"];
 
 function futureDate(hoursFromNow) {
   return new Date(Date.now() + hoursFromNow * 60 * 60 * 1000).toISOString();
@@ -63,14 +68,14 @@ describe("Hike Controller", () => {
       expect(findAll).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { status: "ONGOING" },
-          order: [["expectedReturnTime", "ASC"]],
+          order: [["expectedReturnTime", "ASC"], partyMembersOrder],
         }),
       );
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(hikes);
     });
 
-    it("includes the hiker's identity and contacts in the query", async () => {
+    it("includes the hiker's identity, contacts and party in the query", async () => {
       findAll.mockResolvedValue([]);
       const req = mockReq();
       const res = mockRes();
@@ -83,6 +88,11 @@ describe("Hike Controller", () => {
           as: "hiker",
           attributes: ["id", "firstName", "lastName", "phone", "email", "emergencyContact"],
         }),
+        {
+          model: mockHikePartyMemberModel,
+          as: "partyMembers",
+          attributes: ["id", "name", "phone", "notes"],
+        },
       ]);
 
       expect(call.include[0].model).toBe(mockUserModel);
@@ -306,6 +316,7 @@ describe("Hike Controller", () => {
       const expectedReturnTime = futureDate(6);
       const created = { id: 1 };
       create.mockResolvedValue(created);
+      findByPk.mockResolvedValue(created);
 
       const req = mockReq({
         sessionUserId: 42,
@@ -411,7 +422,12 @@ describe("Hike Controller", () => {
 
       expect(findAll).toHaveBeenCalledWith({
         where: { hikerId: 7 },
-        order: [["departureTime", "DESC"]],
+        include: [{
+          model: mockHikePartyMemberModel,
+          as: "partyMembers",
+          attributes: ["id", "name", "phone", "notes"],
+        }],
+        order: [["departureTime", "DESC"], partyMembersOrder],
       });
       expect(res.status).toHaveBeenCalledWith(200);
       expect(res.json).toHaveBeenCalledWith(hikes);
@@ -730,6 +746,7 @@ describe("Hike Controller - register a hike (MH-20) edge cases", () => {
     it("registers the hike when no overlapping hike exists", async () => {
       const created = { id: 3, destination: "Rifugio Quintino Sella" };
       create.mockResolvedValue(created);
+      findByPk.mockResolvedValue(created);
 
       const res = await submit(validHikeBody());
 
@@ -867,5 +884,248 @@ describe("Hike Controller - cancelHike", () => {
 
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.json).toHaveBeenCalledWith({ error: "Failed to cancel hike" });
+  });
+});
+
+// MH-23: optional party size and partial list of party members
+describe("Hike Controller - register party members (MH-23)", () => {
+  function validHikeBody(overrides = {}) {
+    return {
+      destination: "Rifugio Quintino Sella",
+      departureTime: futureDate(2),
+      expectedReturnTime: futureDate(6),
+      ...overrides,
+    };
+  }
+
+  async function submit(body, sessionUserId = 1) {
+    const res = mockRes();
+    await createHike(mockReq({ body, sessionUserId }), res);
+    return res;
+  }
+
+  function expectRejected(res, error) {
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(bulkCreate).not.toHaveBeenCalled();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    findOne.mockResolvedValue(null);
+    create.mockResolvedValue({ id: 11 });
+    bulkCreate.mockResolvedValue([]);
+    findByPk.mockResolvedValue({ id: 11, partyMembers: [] });
+    transaction.mockImplementation((_options, callback) => callback({}));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe("no party information", () => {
+    it("registers the hike with no party size and no members", async () => {
+      const res = await submit(validHikeBody());
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ partySize: null }),
+        expect.any(Object),
+      );
+      expect(bulkCreate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("treats null partySize and null members as not provided", async () => {
+      const res = await submit(validHikeBody({ partySize: null, members: null }));
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ partySize: null }),
+        expect.any(Object),
+      );
+      expect(bulkCreate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+  });
+
+  describe("party size", () => {
+    it("stores the party size alone, without any member detail", async () => {
+      const res = await submit(validHikeBody({ partySize: 4 }));
+
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({ partySize: 4 }),
+        expect.any(Object),
+      );
+      expect(bulkCreate).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("accepts a solo hike (party size 1)", async () => {
+      const res = await submit(validHikeBody({ partySize: 1, members: [] }));
+
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("accepts the maximum party size", async () => {
+      const res = await submit(validHikeBody({ partySize: MAX_HIKE_PARTY_SIZE }));
+
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it.each([0, -1, 1.5, "3", true, {}])("rejects partySize %j", async (partySize) => {
+      expectRejected(
+        await submit(validHikeBody({ partySize })),
+        "partySize must be a positive integer",
+      );
+    });
+
+    it("rejects a party size above the maximum", async () => {
+      expectRejected(
+        await submit(validHikeBody({ partySize: MAX_HIKE_PARTY_SIZE + 1 })),
+        `partySize cannot exceed ${MAX_HIKE_PARTY_SIZE}`,
+      );
+    });
+  });
+
+  describe("party members", () => {
+    it("stores a partial list of members linked to the new hike, trimmed", async () => {
+      const res = await submit(validHikeBody({
+        partySize: 4,
+        members: [
+          { name: "  Anna Rossi ", phone: " +39 333 1234567 ", notes: " registered mountain guide " },
+          { name: "Marco Bianchi" },
+        ],
+      }));
+
+      expect(bulkCreate).toHaveBeenCalledWith(
+        [
+          { hikeId: 11, name: "Anna Rossi", phone: "+39 333 1234567", notes: "registered mountain guide" },
+          { hikeId: 11, name: "Marco Bianchi", phone: null, notes: null },
+        ],
+        expect.objectContaining({ transaction: expect.any(Object) }),
+      );
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("accepts as many members as the party size minus the registering hiker", async () => {
+      const res = await submit(validHikeBody({
+        partySize: 3,
+        members: [{ name: "Anna" }, { name: "Marco" }],
+      }));
+
+      expect(bulkCreate).toHaveBeenCalledTimes(1);
+      expect(res.status).toHaveBeenCalledWith(201);
+    });
+
+    it("normalizes blank phone and notes to null", async () => {
+      await submit(validHikeBody({
+        partySize: 2,
+        members: [{ name: "Anna", phone: "   ", notes: "" }],
+      }));
+
+      expect(bulkCreate).toHaveBeenCalledWith(
+        [{ hikeId: 11, name: "Anna", phone: null, notes: null }],
+        expect.any(Object),
+      );
+    });
+
+    it("saves hike and members in the same transaction", async () => {
+      const tx = { id: "tx" };
+      transaction.mockImplementation((_options, callback) => callback(tx));
+
+      await submit(validHikeBody({ partySize: 2, members: [{ name: "Anna" }] }));
+
+      expect(create).toHaveBeenCalledWith(expect.any(Object), { transaction: tx });
+      expect(bulkCreate).toHaveBeenCalledWith(expect.any(Array), { transaction: tx });
+      expect(findByPk).toHaveBeenCalledWith(11, expect.objectContaining({ transaction: tx }));
+    });
+
+    it("responds with the hike reloaded together with its party", async () => {
+      const reloaded = { id: 11, partySize: 2, partyMembers: [{ id: 1, name: "Anna" }] };
+      findByPk.mockResolvedValue(reloaded);
+
+      const res = await submit(validHikeBody({ partySize: 2, members: [{ name: "Anna" }] }));
+
+      expect(findByPk).toHaveBeenCalledWith(11, expect.objectContaining({
+        include: [expect.objectContaining({ model: mockHikePartyMemberModel, as: "partyMembers" })],
+      }));
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith(reloaded);
+    });
+
+    it("rejects members without a party size", async () => {
+      expectRejected(
+        await submit(validHikeBody({ members: [{ name: "Anna" }] })),
+        "partySize is required when party members are provided",
+      );
+    });
+
+    it("rejects more members than the party size allows", async () => {
+      expectRejected(
+        await submit(validHikeBody({ partySize: 2, members: [{ name: "Anna" }, { name: "Marco" }] })),
+        "Too many party members for the declared party size (the party size includes you)",
+      );
+    });
+
+    it("rejects any member for a solo hike", async () => {
+      expectRejected(
+        await submit(validHikeBody({ partySize: 1, members: [{ name: "Anna" }] })),
+        "Too many party members for the declared party size (the party size includes you)",
+      );
+    });
+
+    it.each([["a string", "Anna"], ["an object", { name: "Anna" }]])(
+      "rejects members given as %s",
+      async (_label, members) => {
+        expectRejected(await submit(validHikeBody({ partySize: 3, members })), "members must be an array");
+      },
+    );
+
+    it.each([["null", null], ["a string", "Anna"], ["an array", ["Anna"]]])(
+      "rejects a member given as %s",
+      async (_label, member) => {
+        expectRejected(
+          await submit(validHikeBody({ partySize: 3, members: [member] })),
+          "Each party member must be an object",
+        );
+      },
+    );
+
+    it.each([undefined, "", "   ", 42])("rejects a member with name %j", async (name) => {
+      expectRejected(
+        await submit(validHikeBody({ partySize: 3, members: [{ name }] })),
+        "Each party member must have a name",
+      );
+    });
+
+    it.each([["phone", 3331234567], ["notes", ["guide"]]])(
+      "rejects a non-string %s",
+      async (field, value) => {
+        expectRejected(
+          await submit(validHikeBody({ partySize: 3, members: [{ name: "Anna", [field]: value }] })),
+          `Invalid party member ${field}`,
+        );
+      },
+    );
+  });
+
+  it("does not save members when the hike overlaps another one", async () => {
+    findOne.mockResolvedValue({ id: 8 });
+
+    const res = await submit(validHikeBody({ partySize: 2, members: [{ name: "Anna" }] }));
+
+    expect(bulkCreate).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(409);
+  });
+
+  it("returns 500 when saving the members fails", async () => {
+    bulkCreate.mockRejectedValue(new Error("db down"));
+
+    const res = await submit(validHikeBody({ partySize: 2, members: [{ name: "Anna" }] }));
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: "Failed to register hike" });
   });
 });
