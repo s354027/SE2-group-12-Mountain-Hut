@@ -11,8 +11,8 @@ function optionalTrimmedString(value) {
  * Validates the optional party information of a hike (MH-23).
  * - partySize: optional, counts everyone taking part including the
  *   registering hiker (integer between 1 and MAX_HIKE_PARTY_SIZE).
- * - members: optional, possibly partial list of the other people in the
- *   party ({ name, phone?, notes? }). Since the registering hiker is already
+ * - members: optional, possibly partial list of the other known people in
+ *   the party ({ firstName, lastName, phone? }). Since the registering hiker is already
  *   counted, at most partySize - 1 members can be listed, and partySize is
  *   required whenever members are provided.
  * Returns { error } or { partySize, members }.
@@ -42,21 +42,23 @@ export function validateParty(body) {
       return { error: 'Each party member must be an object' };
     }
 
-    if (typeof member.name !== 'string' || !member.name.trim()) {
-      return { error: 'Each party member must have a name' };
+    if (typeof member.firstName !== 'string' || !member.firstName.trim()) {
+      return { error: 'Each party member must have a first name' };
     }
 
-    for (const field of ['phone', 'notes']) {
-      const value = member[field];
-      if (value !== undefined && value !== null && typeof value !== 'string') {
-        return { error: `Invalid party member ${field}` };
-      }
+    if (typeof member.lastName !== 'string' || !member.lastName.trim()) {
+      return { error: 'Each party member must have a last name' };
+    }
+
+    const { phone } = member;
+    if (phone !== undefined && phone !== null && typeof phone !== 'string') {
+      return { error: 'Invalid party member phone' };
     }
 
     members.push({
-      name: member.name.trim(),
-      phone: optionalTrimmedString(member.phone),
-      notes: optionalTrimmedString(member.notes)
+      firstName: member.firstName.trim(),
+      lastName: member.lastName.trim(),
+      phone: optionalTrimmedString(phone)
     });
   }
 
@@ -78,9 +80,27 @@ export function createHikeController({ Hike, User, HikePartyMember, sequelize })
   const partyMembersInclude = {
     model: HikePartyMember,
     as: 'partyMembers',
-    attributes: ['id', 'name', 'phone', 'notes']
+    attributes: ['id', 'firstName', 'lastName', 'phone']
   };
   const partyMembersOrder = [{ model: HikePartyMember, as: 'partyMembers' }, 'id', 'ASC'];
+
+  function saveMembers(hikeId, members, transaction) {
+    if (members.length === 0) return null;
+
+    return HikePartyMember.bulkCreate(
+      members.map(member => ({ ...member, hikeId })),
+      { transaction }
+    );
+  }
+
+  // The hike in the same shape returned by GET /mine and /active.
+  function findHikeWithParty(id, transaction) {
+    return Hike.findByPk(id, {
+      include: [partyMembersInclude],
+      order: [partyMembersOrder],
+      transaction
+    });
+  }
 
   /**
    * GET /api/hikes/active
@@ -194,19 +214,8 @@ export function createHikeController({ Hike, User, HikePartyMember, sequelize })
             partySize: party.partySize
           }, { transaction });
 
-          if (party.members.length > 0) {
-            await HikePartyMember.bulkCreate(
-              party.members.map(member => ({ ...member, hikeId: created.id })),
-              { transaction }
-            );
-          }
-
-          // Return the hike in the same shape as GET /mine and /active.
-          const hike = await Hike.findByPk(created.id, {
-            include: [partyMembersInclude],
-            order: [partyMembersOrder],
-            transaction
-          });
+          await saveMembers(created.id, party.members, transaction);
+          const hike = await findHikeWithParty(created.id, transaction);
 
           return { overlapping: false, hike };
         }
@@ -340,5 +349,83 @@ export function createHikeController({ Hike, User, HikePartyMember, sequelize })
     }
   }
 
-  return { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike };
+  /**
+   * PUT /api/hikes/:id/party
+   * Replaces the party size and the list of known party members of the
+   * authenticated hiker's own hike. Party information can be provided and
+   * updated until the hike starts (MH-23).
+   */
+  async function updateHikeParty(req, res) {
+    const id = Number(req.params.id);
+    const hikerId = req.session.user.id;
+    const body = req.body;
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Invalid hike id' });
+    }
+
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'Invalid request body' });
+    }
+
+    const party = validateParty(body);
+    if (party.error) {
+      return res.status(400).json({ error: party.error });
+    }
+
+    try {
+      // Ownership, status and "not started yet" are checked inside the same
+      // transaction as the writes, so the hike cannot start, be closed or be
+      // cancelled in between.
+      const updated = await sequelize.transaction(
+        { type: Transaction.TYPES.IMMEDIATE },
+        async transaction => {
+          const hike = await Hike.findOne({
+            where: {
+              id,
+              hikerId,
+              status: 'ONGOING',
+              departureTime: { [Op.gt]: new Date() }
+            },
+            transaction
+          });
+
+          if (!hike) return null;
+
+          await hike.update({ partySize: party.partySize }, { transaction });
+          await HikePartyMember.destroy({ where: { hikeId: id }, transaction });
+          await saveMembers(id, party.members, transaction);
+
+          return findHikeWithParty(id, transaction);
+        }
+      );
+
+      if (updated) {
+        return res.status(200).json(updated);
+      }
+
+      const hike = await Hike.findByPk(id);
+
+      if (!hike || hike.hikerId !== hikerId) {
+        return res.status(404).json({ error: 'Hike not found' });
+      }
+
+      if (hike.status !== 'ONGOING') {
+        return res.status(409).json({ error: 'Hike is already closed' });
+      }
+
+      return res.status(409).json({
+        error: 'Hike has already started: party details can no longer be changed'
+      });
+    } catch (err) {
+      if (err.name === 'SequelizeValidationError') {
+        return res.status(400).json({ error: 'Invalid party data' });
+      }
+
+      console.error('Error updating hike party:', err);
+      return res.status(500).json({ error: 'Failed to update party' });
+    }
+  }
+
+  return { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike, updateHikeParty };
 }

@@ -6,7 +6,8 @@ const { router } = vi.hoisted(() => ({
         use: vi.fn(),
         get: vi.fn(),
         post: vi.fn(),
-        patch: vi.fn()
+        patch: vi.fn(),
+        put: vi.fn()
     }
 }));
 
@@ -331,7 +332,9 @@ describe("Register a hike - access control", () => {
     // MH-20: POST /api/hikes registers a hike, GET /api/hikes/mine lists them.
     const hikerRoutes = [
         ["post", "/"],
-        ["get", "/mine"]
+        ["get", "/mine"],
+        // MH-23: provide or update the party until the hike starts
+        ["put", "/:id/party"]
     ];
 
     function findRoute(method, path) {
