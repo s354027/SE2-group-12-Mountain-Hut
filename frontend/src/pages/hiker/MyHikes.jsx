@@ -4,6 +4,8 @@ import { motion } from "motion/react";
 import { api } from "../../api/client.js";
 import HikeArrivalConfirmation from "../../components/HikeArrivalConfirmation.jsx";
 import HikeCancellation, { isHikeNotStarted } from "../../components/HikeCancellation.jsx";
+import { HikePartySummary } from "../../components/HikeParty.jsx";
+import HikePartyEditor from "../../components/HikePartyEditor.jsx";
 import PhotoHeroBackdrop from "../../components/PhotoHeroBackdrop.jsx";
 import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from "../../motionPresets.js";
 import "./MyHikes.css";
@@ -82,12 +84,19 @@ function HikeCard({ hike, onHikeUpdated }) {
         </div>
       </dl>
 
+      {/* MH-23: party size and known party members */}
+      <HikePartySummary hike={hike} />
+
       {hike.status === "ONGOING" && (
         <div className="my-hike-actions">
           {/* MH-156: before departure the hike can only be cancelled; once it
               has started the hiker confirms their safe arrival (MH-22). */}
           {isHikeNotStarted(hike) ? (
-            <HikeCancellation hike={hike} onHikeUpdated={onHikeUpdated} />
+            <>
+              {/* MH-23: the party can be updated until the hike starts */}
+              <HikePartyEditor hike={hike} onHikeUpdated={onHikeUpdated} />
+              <HikeCancellation hike={hike} onHikeUpdated={onHikeUpdated} />
+            </>
           ) : (
             <HikeArrivalConfirmation hike={hike} onHikeUpdated={onHikeUpdated} />
           )}
@@ -121,9 +130,11 @@ export default function MyHikes({ registrationAvailable = true }) {
     return () => { active = false; };
   }, []);
 
+  // Merge rather than replace: the close and cancel responses do not carry
+  // the party (MH-23), which must stay visible on the card.
   function updateHike(updatedHike) {
     setHikes((current) => current.map((hike) =>
-      hike.id === updatedHike.id ? updatedHike : hike
+      hike.id === updatedHike.id ? { ...hike, ...updatedHike } : hike
     ));
   }
 
@@ -135,7 +146,7 @@ export default function MyHikes({ registrationAvailable = true }) {
           <div className="photo-hero-copy">
             <span className="photo-hero-eyebrow">HIKING ACTIVITIES</span>
             <h1>My hikes</h1>
-            <p>View your registered hikes, cancel planned ones and confirm your safe arrival.</p>
+            <p>View your registered hikes, update your party or cancel planned ones, and confirm your safe arrival.</p>
           </div>
           {registrationAvailable && (
             <Link className="my-hikes-register" to="/hikes/new">

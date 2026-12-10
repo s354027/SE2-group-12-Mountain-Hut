@@ -140,3 +140,6 @@
   .my-hike-times { grid-template-columns: 1fr; }
   .my-hikes-hero { padding: 24px 20px; }
 }
+
+/* MH-23: edit party button next to "Cancel hike" */
+.hike-party-edit-button { display: inline-flex; align-items: center; }
