@@ -36,6 +36,7 @@ export default function Layout() {
           {isEmployee && <MotionNavLink {...navHover} to="/staff/bookings/new">Staff booking</MotionNavLink>}
           {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/hikes/active">Active hikes</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/bookings" end>Bookings</MotionNavLink>}
         </nav>
         <div className="nav-actions">
           {user ? (
