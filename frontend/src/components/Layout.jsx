@@ -10,7 +10,6 @@ export default function Layout() {
   const isStaff = user && ['EMPLOYEE', 'WARDEN'].includes(user.role);
   const isWarden = user?.role === 'WARDEN';
   const isHiker = user?.role === 'HIKER';
-  const isEmployee = user?.role === 'EMPLOYEE';
 
   return (
     <MotionConfig reducedMotion="user">
@@ -31,12 +30,11 @@ export default function Layout() {
           {!isStaff && <MotionNavLink {...navHover} to="/meals">Meals</MotionNavLink>}
           {isHiker && <MotionNavLink {...navHover} to="/bookings">Bookings</MotionNavLink>}
           {isHiker && <MotionNavLink {...navHover} to="/hikes" end>My hikes</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/bookings">Bookings</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/slots">Manage slots</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/menus">Menus</MotionNavLink>}
-          {isEmployee && <MotionNavLink {...navHover} to="/staff/bookings/new">Staff booking</MotionNavLink>}
-          {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/hikes/active">Active hikes</MotionNavLink>}
-          {isStaff && <MotionNavLink {...navHover} to="/staff/bookings" end>Bookings</MotionNavLink>}
+          {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
         </nav>
         <div className="nav-actions">
           {user ? (
