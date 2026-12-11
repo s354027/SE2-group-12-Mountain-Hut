@@ -63,7 +63,7 @@ async function runBookingTransaction(callback) {
 }
 
 const ACTIVE_STATUSES = ["PENDING", "CONFIRMED"];
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 /**
  * Validates the booking details shared by every booking flow
