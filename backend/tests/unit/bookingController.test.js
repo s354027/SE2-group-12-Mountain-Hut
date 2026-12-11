@@ -4,11 +4,13 @@ const {
   createBookingForHiker,
   createBookingByStaff,
   modifyBookingForHiker,
+  modifyBookingByStaff: modifyBookingByStaffService,
   getStaffBookingsForSlot,
 } = vi.hoisted(() => ({
   createBookingForHiker: vi.fn(),
   createBookingByStaff: vi.fn(),
   modifyBookingForHiker: vi.fn(),
+  modifyBookingByStaff: vi.fn(),
   getStaffBookingsForSlot: vi.fn(),
 }));
 
@@ -24,6 +26,7 @@ vi.mock("../../src/services/bookingService.js", () => {
     createBookingForHiker,
     createBookingByStaff,
     modifyBookingForHiker,
+    modifyBookingByStaff: modifyBookingByStaffService,
     getStaffBookingsForSlot,
     BookingError,
   };
@@ -43,6 +46,7 @@ import {
   createBooking,
   createStaffBooking,
   modifyBooking,
+  modifyBookingByStaff,
   listStaffBookings,
 } from "../../src/controllers/bookingController.js";
 import { BookingError } from "../../src/services/bookingService.js";
@@ -373,6 +377,129 @@ describe("modifyBooking", () => {
     );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(booking);
+  });
+});
+
+describe("modifyBookingByStaff", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  function staffReq(id, body) {
+    return { params: { id }, body };
+  }
+
+  it("returns 400 for an invalid booking ID", async () => {
+    const res = mockRes();
+    await modifyBookingByStaff(staffReq("abc", { numberOfPeople: 3 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "bookingId must be a positive integer",
+    });
+    expect(modifyBookingByStaffService).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for an invalid request body", async () => {
+    const res = mockRes();
+    await modifyBookingByStaff(staffReq("12", null), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Invalid request body" });
+  });
+
+  it("returns 400 when there are no fields to update", async () => {
+    const res = mockRes();
+    await modifyBookingByStaff(staffReq("12", {}), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "No booking fields to update",
+    });
+  });
+
+  it("returns 400 for a slotId field, which staff cannot change", async () => {
+    const res = mockRes();
+    await modifyBookingByStaff(staffReq("12", { slotId: 5 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Unsupported booking field" });
+    expect(modifyBookingByStaffService).not.toHaveBeenCalled();
+  });
+
+  it("modifies the booking and sends the update notification", async () => {
+    const booking = { id: 12, slotId: 4, numberOfPeople: 3 };
+    modifyBookingByStaffService.mockResolvedValue(booking);
+    notifyBookingModified.mockResolvedValue(true);
+    const res = mockRes();
+
+    await modifyBookingByStaff(staffReq("12", { numberOfPeople: 3 }), res);
+
+    expect(modifyBookingByStaffService).toHaveBeenCalledWith(
+      expect.objectContaining({ bookingId: 12, numberOfPeople: 3 }),
+    );
+    expect(notifyBookingModified).toHaveBeenCalledWith(booking.id);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(booking);
+  });
+
+  it("returns the updated booking even when its notification fails", async () => {
+    const booking = { id: 12, slotId: 4, numberOfPeople: 3 };
+    const notificationError = new Error("SMTP unavailable");
+    modifyBookingByStaffService.mockResolvedValue(booking);
+    notifyBookingModified.mockRejectedValue(notificationError);
+    const res = mockRes();
+
+    await modifyBookingByStaff(staffReq("12", { numberOfPeople: 3 }), res);
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Booking modification notification failed:",
+      notificationError,
+    );
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(booking);
+  });
+
+  it("returns the BookingError status and message", async () => {
+    modifyBookingByStaffService.mockRejectedValue(
+      new BookingError(409, "Slot has already started"),
+    );
+    const res = mockRes();
+
+    await modifyBookingByStaff(staffReq("12", { numberOfPeople: 3 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: "Slot has already started" });
+  });
+
+  it("returns 400 for a Sequelize validation error", async () => {
+    const error = new Error("boom");
+    error.name = "SequelizeValidationError";
+    modifyBookingByStaffService.mockRejectedValue(error);
+    const res = mockRes();
+
+    await modifyBookingByStaff(staffReq("12", { numberOfPeople: 3 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Invalid booking data" });
+  });
+
+  it("returns 500 for an unexpected error", async () => {
+    const error = new Error("boom");
+    modifyBookingByStaffService.mockRejectedValue(error);
+    const res = mockRes();
+
+    await modifyBookingByStaff(staffReq("12", { numberOfPeople: 3 }), res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Unable to modify booking",
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "Staff booking modification failed:",
+      error,
+    );
   });
 });
 
