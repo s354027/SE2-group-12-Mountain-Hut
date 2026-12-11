@@ -65,6 +65,16 @@ async function runBookingTransaction(callback) {
 const ACTIVE_STATUSES = ["PENDING", "CONFIRMED"];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
+// Shared by every booking DTO that includes the tables assigned to it.
+function mapBookedTables(tables) {
+  return (tables ?? []).map((table) => ({
+    id: table.id,
+    tableNumber: table.tableNumber,
+    seats: table.seats,
+    allocatedSeats: table.BookingTable?.allocatedSeats,
+  }));
+}
+
 /**
  * Validates the booking details shared by every booking flow
  * (party size, slot, allergy flag and MH-05 party requirements).
@@ -935,12 +945,7 @@ export async function getHikerBookings(id, { upcomingOnly = false } = {}) {
             status: value.slot.status,
           }
         : null,
-      tables: (value.tables ?? []).map((table) => ({
-        id: table.id,
-        tableNumber: table.tableNumber,
-        seats: table.seats,
-        allocatedSeats: table.BookingTable?.allocatedSeats,
-      })),
+      tables: mapBookedTables(value.tables),
     };
   });
 }
@@ -1027,12 +1032,7 @@ export async function getStaffBookingsForSlot({ slotId, date }) {
             phone: value.hiker.phone,
           }
         : null,
-      tables: (value.tables ?? []).map((table) => ({
-        id: table.id,
-        tableNumber: table.tableNumber,
-        seats: table.seats,
-        allocatedSeats: table.BookingTable?.allocatedSeats,
-      })),
+      tables: mapBookedTables(value.tables),
     };
   });
 }

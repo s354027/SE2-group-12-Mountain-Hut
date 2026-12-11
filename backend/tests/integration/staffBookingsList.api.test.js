@@ -10,22 +10,13 @@ import {
   it,
   vi
 } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
+import { startTestApp } from '../helpers/testApp.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingConfirmation: vi.fn().mockResolvedValue(true),
   verifyTransporter: vi.fn()
 }));
-
-const tmpDir = mkdtempSync(join(tmpdir(), 'mh-staff-bookings-list-'));
-process.env.DB_PATH = join(tmpDir, 'test.sqlite');
-
-const { default: app } = await import('../../src/app.js');
-const { sequelize, models } = await import('../../src/db/index.js');
-const { hashPassword } = await import('../../src/services/authService.js');
 
 const PASSWORD = 'test-password-123';
 const HIKER = {
@@ -48,16 +39,19 @@ const WARDEN = {
   role: 'WARDEN'
 };
 
-let server;
+let testApp;
+let sequelize;
+let models;
 let baseUrl;
 let hiker;
 let slot;
 let otherDateSlot;
 
 beforeAll(async () => {
-  await sequelize.sync({ force: true });
+  testApp = await startTestApp('mh-staff-bookings-list-');
+  ({ sequelize, models, baseUrl } = testApp);
 
-  const passwordHash = await hashPassword(PASSWORD);
+  const passwordHash = await testApp.hashPassword(PASSWORD);
   hiker = await models.User.create({ ...HIKER, passwordHash });
   await models.User.create({ ...EMPLOYEE, passwordHash });
   await models.User.create({ ...WARDEN, passwordHash });
@@ -88,11 +82,6 @@ beforeAll(async () => {
   await models.SlotTable.bulkCreate(
     tables.map((table) => ({ slotId: slot.id, tableId: table.id }))
   );
-
-  await new Promise((resolve) => {
-    server = app.listen(0, '127.0.0.1', resolve);
-  });
-  baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
 beforeEach(async () => {
@@ -101,13 +90,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  if (server) {
-    await new Promise((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
-    });
-  }
-  await sequelize.close();
-  rmSync(tmpDir, { recursive: true, force: true });
+  await testApp.stop();
 });
 
 async function login(email) {
