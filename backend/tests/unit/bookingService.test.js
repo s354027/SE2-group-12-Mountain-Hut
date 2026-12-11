@@ -68,6 +68,7 @@ import {
   createBookingByStaff,
   createBookingForHiker,
   getHikerBookings,
+  getStaffBookingsForSlot,
   modifyBookingForHiker,
   BookingError,
 } from "../../src/services/bookingService.js";
@@ -1464,5 +1465,121 @@ describe("modifyBookingForHiker", () => {
       [{ bookingId: 21, tableId: 5, allocatedSeats: 3 }],
       expect.objectContaining({ validate: true }),
     );
+  });
+});
+
+describe("getStaffBookingsForSlot", () => {
+  const openSlot = { id: 10, date: "2099-01-01", status: "OPEN" };
+
+  it.each([0, -1, 1.5, "not-an-id"])(
+    "rejects an invalid slotId (%#)",
+    async (slotId) => {
+      await expectBookingError(
+        getStaffBookingsForSlot({ slotId, date: "2099-01-01" }),
+        400,
+        "slotId must be a positive integer",
+      );
+
+      expect(findByPkSlot).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["", "not-a-date", "2099-13-40", undefined, null])(
+    "rejects an invalid date (%#)",
+    async (date) => {
+      await expectBookingError(
+        getStaffBookingsForSlot({ slotId: 10, date }),
+        400,
+        "A valid date in YYYY-MM-DD format is required",
+      );
+
+      expect(findByPkSlot).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects when the slot does not exist", async () => {
+    findByPkSlot.mockResolvedValue(null);
+
+    await expectBookingError(
+      getStaffBookingsForSlot({ slotId: 10, date: "2099-01-01" }),
+      404,
+      "Slot not found",
+    );
+
+    expect(findAllBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the slot's date does not match the requested date", async () => {
+    findByPkSlot.mockResolvedValue(openSlot);
+
+    await expectBookingError(
+      getStaffBookingsForSlot({ slotId: 10, date: "2099-02-02" }),
+      404,
+      "Slot not found",
+    );
+
+    expect(findAllBooking).not.toHaveBeenCalled();
+  });
+
+  it("lists only active bookings of the slot, mapped with hiker, tables and requirements", async () => {
+    findByPkSlot.mockResolvedValue(openSlot);
+    findAllBooking.mockResolvedValue([
+      {
+        toJSON: () => ({
+          id: 30,
+          numberOfPeople: 3,
+          allergyFlag: true,
+          allergyDescription: "Peanuts",
+          dietaryRequirements: [
+            { allergies: true, description: "Peanuts" },
+            { allergies: false, description: "Vegetarian" },
+          ],
+          hiker: {
+            id: 1,
+            firstName: "Ada",
+            lastName: "Lovelace",
+            email: "ada@example.com",
+            phone: "123",
+          },
+          tables: [
+            {
+              id: 4,
+              tableNumber: 4,
+              seats: 4,
+              BookingTable: { allocatedSeats: 2 },
+            },
+          ],
+        }),
+      },
+    ]);
+
+    await expect(
+      getStaffBookingsForSlot({ slotId: 10, date: "2099-01-01" }),
+    ).resolves.toEqual([
+      {
+        id: 30,
+        numberOfPeople: 3,
+        allergyFlag: true,
+        allergyDescription: "Peanuts",
+        dietaryRequirements: [
+          { allergies: true, description: "Peanuts" },
+          { allergies: false, description: "Vegetarian" },
+        ],
+        hiker: {
+          id: 1,
+          firstName: "Ada",
+          lastName: "Lovelace",
+          email: "ada@example.com",
+          phone: "123",
+        },
+        tables: [{ id: 4, tableNumber: 4, seats: 4, allocatedSeats: 2 }],
+      },
+    ]);
+
+    const query = findAllBooking.mock.calls[0][0];
+    expect(query.where).toEqual({
+      slotId: 10,
+      status: { [Op.in]: ["PENDING", "CONFIRMED"] },
+    });
   });
 });
