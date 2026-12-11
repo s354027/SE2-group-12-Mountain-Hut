@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import BookingsManager from "../src/pages/staff/BookingsManager.jsx";
 
 function today() {
@@ -37,6 +38,14 @@ const bookings = [
   },
 ];
 
+function renderBookingsManager() {
+  return render(
+    <MemoryRouter>
+      <BookingsManager />
+    </MemoryRouter>,
+  );
+}
+
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn((url) => {
     if (url === `/api/slots?date=${today()}`) {
@@ -50,9 +59,13 @@ beforeEach(() => {
 });
 
 test("defaults to today and the first open slot while keeping closed slots visible", async () => {
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(screen.getByLabelText("Date")).toHaveValue(today());
+  expect(screen.getByRole("link", { name: "Create booking" })).toHaveAttribute(
+    "href",
+    "/staff/bookings/new",
+  );
   const slotSelect = await screen.findByLabelText("Slot");
 
   await waitFor(() => expect(slotSelect).toHaveValue("10"));
@@ -98,7 +111,7 @@ test("reloads slots and reservations when the date changes", async () => {
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
   await screen.findByText("Ada Lovelace");
 
   fireEvent.change(screen.getByLabelText("Date"), { target: { value: nextDate } });
@@ -115,7 +128,7 @@ test("shows an empty state when there are no open slots", async () => {
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByText("No open slots are available for this date.")).toBeInTheDocument();
   expect(screen.getByLabelText("Slot")).toBeEnabled();
@@ -145,7 +158,7 @@ test("renders incomplete booking data with fallback labels", async () => {
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByText("Fallback Hiker")).toBeInTheDocument();
   expect(screen.getByText("Table 2 (4 seats)")).toBeInTheDocument();
@@ -160,7 +173,7 @@ test("shows slot load errors, including the fallback message", async () => {
     Promise.reject({}),
   );
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load slots.");
 });
@@ -173,7 +186,7 @@ test("shows malformed slot responses as a loading error", async () => {
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Unexpected response while loading slots.",
@@ -191,7 +204,7 @@ test("shows booking load errors, including the fallback message", async () => {
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Could not load reservations.",
@@ -209,7 +222,7 @@ test("shows malformed booking responses as a loading error", async () => {
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Unexpected response while loading bookings.",
@@ -272,7 +285,7 @@ test("paginates reservations and resets to the first page when the slot changes"
     return jsonResponse(404, { error: "Not found" });
   });
 
-  render(<BookingsManager />);
+  renderBookingsManager();
 
   expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
   expect(screen.getByText("Grace Hopper")).toBeInTheDocument();

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../api/client.js";
 import "./BookingsManager.css";
 
@@ -208,9 +209,15 @@ export default function BookingsManager() {
   return (
     <section className="staff-bookings-page">
       <header className="staff-bookings-header">
-        <span className="staff-bookings-eyebrow">STAFF / RESERVATIONS</span>
-        <h1>Manage reservations</h1>
-        <p>Choose a date and slot to review its active reservations.</p>
+        <div>
+          <span className="staff-bookings-eyebrow">STAFF / RESERVATIONS</span>
+          <h1>Manage reservations</h1>
+          <p>Choose a date and slot to review its active reservations.</p>
+        </div>
+        <Link className="btn btn-primary staff-bookings-create-link" to="/staff/bookings/new">
+          <i className="bi bi-plus-lg" aria-hidden="true" />
+          Create booking
+        </Link>
       </header>
 
       <form className="staff-bookings-filter" onSubmit={(event) => event.preventDefault()}>
@@ -326,6 +333,22 @@ export default function BookingsManager() {
                             <span className="active-hike-label">HIKER</span>
                           </div>
                           <h2>{getHikerName(booking)}</h2>
+                          {(booking.hiker?.email || booking.hiker?.phone) && (
+                            <div className="staff-booking-contact">
+                              {booking.hiker.email && (
+                                <a href={`mailto:${booking.hiker.email}`}>
+                                  <i className="bi bi-envelope" aria-hidden="true" />
+                                  {booking.hiker.email}
+                                </a>
+                              )}
+                              {booking.hiker.phone && (
+                                <a href={`tel:${booking.hiker.phone}`}>
+                                  <i className="bi bi-telephone" aria-hidden="true" />
+                                  {booking.hiker.phone}
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="staff-booking-badges">
                           {hasAllergies && (
