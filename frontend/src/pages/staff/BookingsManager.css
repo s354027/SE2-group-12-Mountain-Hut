@@ -5,6 +5,10 @@
 }
 
 .staff-bookings-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
@@ -23,6 +27,40 @@
 .staff-bookings-header p {
   margin: 0;
   color: var(--alpine-muted);
+}
+
+.staff-bookings-header .staff-bookings-create-link {
+  width: fit-content;
+  max-width: fit-content;
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 7px 14px;
+  gap: 6px;
+  margin-left: auto;
+  border-color: var(--alpine-forest);
+  background: var(--alpine-forest);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.staff-bookings-header .staff-bookings-create-link:hover,
+.staff-bookings-header .staff-bookings-create-link:focus-visible,
+.staff-bookings-header .staff-bookings-create-link:focus {
+  border-color: var(--alpine-deep) !important;
+  background: var(--alpine-deep) !important;
+  color: #fff !important;
+  box-shadow: none;
+}
+
+.staff-bookings-header .staff-bookings-create-link:active {
+  --bs-btn-active-bg: var(--alpine-deep);
+  --bs-btn-active-border-color: var(--alpine-deep);
+  --bs-btn-active-color: #fff;
+  border-color: var(--alpine-deep) !important;
+  background: var(--alpine-deep) !important;
+  color: #fff !important;
+  box-shadow: none !important;
 }
 
 .staff-bookings-filter {
@@ -232,6 +270,31 @@
   font: 500 1.4rem Georgia, serif;
 }
 
+.staff-booking-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 6px;
+}
+
+.staff-booking-contact a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--alpine-muted);
+  font-size: 0.84rem;
+  text-decoration: none;
+}
+
+.staff-booking-contact a:hover {
+  color: var(--alpine-deep);
+  text-decoration: underline;
+}
+
+.staff-booking-contact i {
+  color: var(--alpine-clay);
+}
+
 .staff-booking-badges {
   display: flex;
   flex-wrap: wrap;
@@ -269,14 +332,16 @@
 
 .staff-booking-details div {
   display: grid;
-  grid-template-columns: minmax(150px, 0.35fr) 1fr;
-  gap: 12px;
+  grid-template-columns: 1fr;
+  gap: 4px;
 }
 
 .staff-booking-details dt {
   color: var(--alpine-muted);
   font-size: 0.82rem;
   font-weight: 700;
+  display: flex;
+  align-items: end;
 }
 
 .staff-booking-details dd {
@@ -291,11 +356,13 @@
   }
 
   .staff-bookings-filter,
-  .staff-bookings-results-heading {
+  .staff-bookings-results-heading,
+  .staff-bookings-header {
     grid-template-columns: 1fr;
   }
 
-  .staff-bookings-filter {
+  .staff-bookings-filter,
+  .staff-bookings-header {
     display: grid;
   }
 
