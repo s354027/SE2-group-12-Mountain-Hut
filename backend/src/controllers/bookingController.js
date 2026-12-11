@@ -3,6 +3,7 @@ import {
   createBookingByStaff,
   cancelBooking as cancelBookingService,
   modifyBookingForHiker,
+  getStaffBookingsForSlot,
   BookingError,
 } from "../services/bookingService.js";
 
@@ -241,6 +242,36 @@ export async function modifyBooking(req, res) {
     }
     console.error("Booking modification failed:", error);
     return res.status(500).json({ error: "Unable to modify booking" });
+  }
+}
+
+/**
+ * GET /api/bookings/staff?date=YYYY-MM-DD&slotId=<id>
+ * Lists the active bookings of a slot for staff (MH-13/MH-15), with the
+ * hiker, the assigned tables/seats and the dietary requirements.
+ */
+export async function listStaffBookings(req, res) {
+  const { date, slotId } = req.query;
+
+  try {
+    const bookings = await getStaffBookingsForSlot({
+      slotId: Number(slotId),
+      date,
+    });
+
+    return res.status(200).json(bookings);
+  } catch (error) {
+    if (error instanceof BookingError) {
+      return res.status(error.status).json({
+        error: error.message,
+      });
+    }
+
+    console.error("Listing staff bookings failed:", error);
+
+    return res.status(500).json({
+      error: "Unable to retrieve reservations",
+    });
   }
 }
 

@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createBookingForHiker, createBookingByStaff, modifyBookingForHiker } =
-  vi.hoisted(() => ({
-    createBookingForHiker: vi.fn(),
-    createBookingByStaff: vi.fn(),
-    modifyBookingForHiker: vi.fn(),
-  }));
+const {
+  createBookingForHiker,
+  createBookingByStaff,
+  modifyBookingForHiker,
+  getStaffBookingsForSlot,
+} = vi.hoisted(() => ({
+  createBookingForHiker: vi.fn(),
+  createBookingByStaff: vi.fn(),
+  modifyBookingForHiker: vi.fn(),
+  getStaffBookingsForSlot: vi.fn(),
+}));
 
 vi.mock("../../src/services/bookingService.js", () => {
   class BookingError extends Error {
@@ -19,6 +24,7 @@ vi.mock("../../src/services/bookingService.js", () => {
     createBookingForHiker,
     createBookingByStaff,
     modifyBookingForHiker,
+    getStaffBookingsForSlot,
     BookingError,
   };
 });
@@ -37,6 +43,7 @@ import {
   createBooking,
   createStaffBooking,
   modifyBooking,
+  listStaffBookings,
 } from "../../src/controllers/bookingController.js";
 import { BookingError } from "../../src/services/bookingService.js";
 
@@ -834,6 +841,70 @@ describe("createStaffBooking", () => {
     });
     expect(console.error).toHaveBeenCalledWith(
       "Staff booking creation failed:",
+      error,
+    );
+  });
+});
+
+describe("listStaffBookings", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  function mockReqQuery(query) {
+    return { query };
+  }
+
+  it("returns the bookings from the service", async () => {
+    const bookings = [{ id: 30, hiker: { firstName: "Ada" } }];
+    getStaffBookingsForSlot.mockResolvedValue(bookings);
+    const res = mockRes();
+
+    await listStaffBookings(
+      mockReqQuery({ date: "2099-01-01", slotId: "10" }),
+      res,
+    );
+
+    expect(getStaffBookingsForSlot).toHaveBeenCalledWith({
+      slotId: 10,
+      date: "2099-01-01",
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(bookings);
+  });
+
+  it("returns the BookingError status and message", async () => {
+    getStaffBookingsForSlot.mockRejectedValue(
+      new BookingError(404, "Slot not found"),
+    );
+    const res = mockRes();
+
+    await listStaffBookings(
+      mockReqQuery({ date: "2099-01-01", slotId: "10" }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ error: "Slot not found" });
+  });
+
+  it("returns 500 for an unexpected error", async () => {
+    const error = new Error("boom");
+    getStaffBookingsForSlot.mockRejectedValue(error);
+    const res = mockRes();
+
+    await listStaffBookings(
+      mockReqQuery({ date: "2099-01-01", slotId: "10" }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Unable to retrieve reservations",
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "Listing staff bookings failed:",
       error,
     );
   });

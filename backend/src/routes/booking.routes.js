@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { requirePasswordChanged } from '../middleware/requirePasswordChanged.js';
-import { createBooking, createStaffBooking, cancelBooking, modifyBooking } from '../controllers/bookingController.js';
+import { createBooking, createStaffBooking, cancelBooking, modifyBooking, listStaffBookings } from '../controllers/bookingController.js';
 
 const router = Router();
 
@@ -16,6 +16,17 @@ router.post(
   requireRole('HIKER'),
   requirePasswordChanged,
   createBooking
+);
+
+/**
+ * GET /api/bookings/staff?date=&slotId=
+ * Lists the active bookings of a slot for staff (MH-13/MH-15).
+ */
+router.get(
+  '/staff',
+  requireAuth,
+  requireRole('EMPLOYEE', 'WARDEN'),
+  listStaffBookings
 );
 
 /**

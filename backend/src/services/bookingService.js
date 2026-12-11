@@ -944,3 +944,95 @@ export async function getHikerBookings(id, { upcomingOnly = false } = {}) {
     };
   });
 }
+
+// Validates a calendar date in YYYY-MM-DD format.
+function isValidDate(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === date
+  );
+}
+
+/**
+ * Lists the active bookings of a slot for staff (MH-13/MH-15): the hiker,
+ * the party size, the assigned tables/seats and the dietary requirements,
+ * so an employee or warden can review, modify or cancel a reservation.
+ */
+export async function getStaffBookingsForSlot({ slotId, date }) {
+  const normalizedSlotId = Number(slotId);
+
+  if (!Number.isSafeInteger(normalizedSlotId) || normalizedSlotId < 1) {
+    throw new BookingError(400, "slotId must be a positive integer");
+  }
+
+  if (!isValidDate(date)) {
+    throw new BookingError(400, "A valid date in YYYY-MM-DD format is required");
+  }
+
+  const { Booking, Slot, User, DiningTable } = models;
+
+  const slot = await Slot.findByPk(normalizedSlotId);
+
+  if (!slot || slot.date !== date) {
+    throw new BookingError(404, "Slot not found");
+  }
+
+  const bookings = await Booking.findAll({
+    where: {
+      slotId: normalizedSlotId,
+      status: {
+        [Op.in]: ACTIVE_STATUSES,
+      },
+    },
+    include: [
+      {
+        model: User,
+        as: "hiker",
+        attributes: ["id", "firstName", "lastName", "email", "phone"],
+      },
+      {
+        model: DiningTable,
+        as: "tables",
+        attributes: ["id", "tableNumber", "seats"],
+        through: {
+          attributes: ["allocatedSeats"],
+        },
+      },
+    ],
+    order: [["id", "ASC"]],
+  });
+
+  return bookings.map((booking) => {
+    const value =
+      typeof booking.toJSON === "function" ? booking.toJSON() : { ...booking };
+
+    return {
+      id: value.id,
+      numberOfPeople: value.numberOfPeople,
+      allergyFlag: value.allergyFlag,
+      allergyDescription: value.allergyDescription,
+      dietaryRequirements: value.dietaryRequirements ?? [],
+      hiker: value.hiker
+        ? {
+            id: value.hiker.id,
+            firstName: value.hiker.firstName,
+            lastName: value.hiker.lastName,
+            email: value.hiker.email,
+            phone: value.hiker.phone,
+          }
+        : null,
+      tables: (value.tables ?? []).map((table) => ({
+        id: table.id,
+        tableNumber: table.tableNumber,
+        seats: table.seats,
+        allocatedSeats: table.BookingTable?.allocatedSeats,
+      })),
+    };
+  });
+}
