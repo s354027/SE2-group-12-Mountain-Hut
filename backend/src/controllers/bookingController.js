@@ -3,6 +3,7 @@ import {
   createBookingByStaff,
   cancelBooking as cancelBookingService,
   modifyBookingForHiker,
+  modifyBookingByStaff as modifyBookingByStaffService,
   getStaffBookingsForSlot,
   BookingError,
 } from "../services/bookingService.js";
@@ -241,6 +242,71 @@ export async function modifyBooking(req, res) {
       return res.status(400).json({ error: "Invalid booking data" });
     }
     console.error("Booking modification failed:", error);
+    return res.status(500).json({ error: "Unable to modify booking" });
+  }
+}
+
+const STAFF_MODIFY_FIELDS = [
+  "numberOfPeople",
+  "allergyFlag",
+  "allergyDescription",
+  "dietaryRequirements",
+];
+
+/**
+ * PATCH /api/bookings/:id/staff
+ * Lets staff (MH-13/MH-168) change the party size and the dietary
+ * requirements of any active booking, re-allocating tables as needed.
+ */
+export async function modifyBookingByStaff(req, res) {
+  const bookingId = Number(req.params.id);
+  const body = req.body;
+
+  if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
+    return res
+      .status(400)
+      .json({ error: "bookingId must be a positive integer" });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ error: "Invalid request body" });
+  }
+
+  const bodyFields = Object.keys(body);
+
+  if (bodyFields.length === 0) {
+    return res.status(400).json({ error: "No booking fields to update" });
+  }
+  if (bodyFields.some((field) => !STAFF_MODIFY_FIELDS.includes(field))) {
+    return res.status(400).json({ error: "Unsupported booking field" });
+  }
+
+  try {
+    const booking = await modifyBookingByStaffService({
+      bookingId,
+      numberOfPeople: body.numberOfPeople,
+      allergyFlag: body.allergyFlag,
+      allergyDescription: body.allergyDescription,
+      dietaryRequirements: body.dietaryRequirements,
+    });
+
+    // Send the updated reservation details after the change commits.
+    try {
+      await notifyBookingModified(booking.id);
+    } catch (error) {
+      console.error("Booking modification notification failed:", error);
+    }
+
+    return res.status(200).json(booking);
+  } catch (error) {
+    if (error instanceof BookingError) {
+      return res.status(error.status).json({
+        error: error.message,
+      });
+    }
+    if (error.name === "SequelizeValidationError") {
+      return res.status(400).json({ error: "Invalid booking data" });
+    }
+    console.error("Staff booking modification failed:", error);
     return res.status(500).json({ error: "Unable to modify booking" });
   }
 }

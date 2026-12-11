@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { requirePasswordChanged } from '../middleware/requirePasswordChanged.js';
-import { createBooking, createStaffBooking, cancelBooking, modifyBooking, listStaffBookings } from '../controllers/bookingController.js';
+import { createBooking, createStaffBooking, cancelBooking, modifyBooking, modifyBookingByStaff, listStaffBookings } from '../controllers/bookingController.js';
 
 const router = Router();
 
@@ -50,6 +50,18 @@ router.patch(
   requireRole('HIKER'),
   requirePasswordChanged,
   modifyBooking
+);
+
+/**
+ * PATCH /api/bookings/:id/staff
+ * Lets staff change the party size and dietary requirements of any active
+ * booking (MH-13/MH-168), re-allocating tables as needed.
+ */
+router.patch(
+  '/:id/staff',
+  requireAuth,
+  requireRole('EMPLOYEE', 'WARDEN'),
+  modifyBookingByStaff
 );
 
 /**
