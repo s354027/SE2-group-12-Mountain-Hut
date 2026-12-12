@@ -9,6 +9,7 @@ import { defineMenu } from './Menu.js';
 import { definePasswordResetToken } from './PasswordResetToken.js';
 import { defineHike } from './Hike.js';
 import { defineHikePartyMember } from './HikePartyMember.js';
+import { defineHikeAlert } from './HikeAlert.js';
 
 export function initModels(sequelize) {
     const User = defineUser(sequelize);
@@ -21,6 +22,7 @@ export function initModels(sequelize) {
     const PasswordResetToken = definePasswordResetToken(sequelize);
     const Hike = defineHike(sequelize);
     const HikePartyMember = defineHikePartyMember(sequelize);
+    const HikeAlert = defineHikeAlert(sequelize);
 
     // Hiker 1:N Booking
     User.hasMany(Booking, {
@@ -134,6 +136,19 @@ export function initModels(sequelize) {
         onDelete: 'CASCADE'
     });
 
+    // Hike 1:N HikeAlert (MH-188)
+    Hike.hasMany(HikeAlert, {
+        foreignKey: 'hikeId',
+        as: 'alerts',
+        onDelete: 'CASCADE'
+    });
+
+    HikeAlert.belongsTo(Hike, {
+        foreignKey: 'hikeId',
+        as: 'hike',
+        onDelete: 'CASCADE'
+    });
+
     return {
         User,
         Slot,
@@ -144,6 +159,7 @@ export function initModels(sequelize) {
         Menu,
         PasswordResetToken,
         Hike,
-        HikePartyMember
+        HikePartyMember,
+        HikeAlert
     };
 }
