@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import { login as loginWithPassword, expectRoleRestricted } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
-import { createBookingTestUsers, createActiveBooking, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
+import { createBookingTestUsers, createActiveBooking, createSlotWithTables, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingModification: vi.fn().mockResolvedValue(true),
@@ -37,39 +37,18 @@ beforeAll(async () => {
 
   ({ hiker, otherHiker, employee } = await createBookingTestUsers(models, testApp.hashPassword));
 
-  slot = await models.Slot.create({
+  ({ slot, tables: [tableA, tableB] } = await createSlotWithTables(models, {
     date: '2030-08-20',
-    startTime: '12:00',
-    duration: 90,
-    meal: 'LUNCH',
     totalCapacity: 10,
-    status: 'OPEN'
-  });
+    tableSeats: [4, 4]
+  }));
 
-  const otherSlot = await models.Slot.create({
+  ({ tables: [outsideTable] } = await createSlotWithTables(models, {
     date: '2030-08-21',
-    startTime: '12:00',
-    duration: 90,
-    meal: 'LUNCH',
     totalCapacity: 10,
-    status: 'OPEN'
-  });
-
-  [tableA, tableB] = await models.DiningTable.bulkCreate([
-    { tableNumber: 1, seats: 4 },
-    { tableNumber: 2, seats: 4 }
-  ]);
-  [outsideTable] = await models.DiningTable.bulkCreate([
-    { tableNumber: 9, seats: 4 }
-  ]);
-
-  await models.SlotTable.bulkCreate([
-    { slotId: slot.id, tableId: tableA.id },
-    { slotId: slot.id, tableId: tableB.id }
-  ]);
-  await models.SlotTable.bulkCreate([
-    { slotId: otherSlot.id, tableId: outsideTable.id }
-  ]);
+    tableSeats: [4],
+    startTableNumber: 9
+  }));
 });
 
 beforeEach(async () => {

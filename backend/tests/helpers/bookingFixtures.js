@@ -49,3 +49,28 @@ export async function createActiveBooking(hikerBrowser, payload) {
   const response = await hikerBrowser('POST', '/api/bookings', payload);
   return response.data;
 }
+
+/**
+ * Creates an open lunch slot together with its dining tables, assigned to
+ * it via SlotTable, as used by the staff-booking integration test suites.
+ */
+export async function createSlotWithTables(models, { date, totalCapacity, tableSeats, startTableNumber = 1 }) {
+  const slot = await models.Slot.create({
+    date,
+    startTime: '12:00',
+    duration: 90,
+    meal: 'LUNCH',
+    totalCapacity,
+    status: 'OPEN'
+  });
+
+  const tables = await models.DiningTable.bulkCreate(
+    tableSeats.map((seats, index) => ({ tableNumber: startTableNumber + index, seats }))
+  );
+
+  await models.SlotTable.bulkCreate(
+    tables.map((table) => ({ slotId: slot.id, tableId: table.id }))
+  );
+
+  return { slot, tables };
+}

@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
-import { createBookingTestUsers, createActiveBooking, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
+import { createBookingTestUsers, createActiveBooking, createSlotWithTables, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingConfirmation: vi.fn().mockResolvedValue(true),
@@ -34,14 +34,11 @@ beforeAll(async () => {
 
   ({ hiker, employee, warden } = await createBookingTestUsers(models, testApp.hashPassword));
 
-  slot = await models.Slot.create({
+  ({ slot } = await createSlotWithTables(models, {
     date: '2030-08-20',
-    startTime: '12:00',
-    duration: 90,
-    meal: 'LUNCH',
     totalCapacity: 8,
-    status: 'OPEN'
-  });
+    tableSeats: [4, 4]
+  }));
 
   otherDateSlot = await models.Slot.create({
     date: '2030-08-21',
@@ -51,15 +48,6 @@ beforeAll(async () => {
     totalCapacity: 8,
     status: 'OPEN'
   });
-
-  const tables = await models.DiningTable.bulkCreate([
-    { tableNumber: 1, seats: 4 },
-    { tableNumber: 2, seats: 4 }
-  ]);
-
-  await models.SlotTable.bulkCreate(
-    tables.map((table) => ({ slotId: slot.id, tableId: table.id }))
-  );
 });
 
 beforeEach(async () => {
