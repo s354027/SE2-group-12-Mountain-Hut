@@ -10,7 +10,7 @@ import {
   it,
   vi
 } from 'vitest';
-import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
+import { login as loginWithPassword, expectRoleRestricted } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
 import { createBookingTestUsers, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
@@ -191,37 +191,20 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
     expect(response.data.error).toBe('Slot has already started');
   });
 
-  it('rejects an unauthenticated request (401)', async () => {
+  it('rejects an unauthenticated request and a hiker (401/403)', async () => {
     const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 2
     });
 
-    const browser = createApiBrowser(baseUrl);
-    const response = await browser(
-      'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
-      { numberOfPeople: 3 }
-    );
-
-    expect(response.status).toBe(401);
-  });
-
-  it('rejects a hiker (403)', async () => {
-    const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
+    await expectRoleRestricted({
+      baseUrl,
+      deniedBrowser: hikerBrowser,
+      method: 'PATCH',
+      path: `/api/bookings/${created.data.id}/staff`,
+      body: { numberOfPeople: 3 }
     });
-
-    const response = await hikerBrowser(
-      'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
-      { numberOfPeople: 3 }
-    );
-
-    expect(response.status).toBe(403);
   });
 
   it('rejects a slotId field, which staff cannot change here (400)', async () => {

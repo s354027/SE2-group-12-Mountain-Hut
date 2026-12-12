@@ -10,7 +10,7 @@ import {
   it,
   vi
 } from 'vitest';
-import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
+import { login as loginWithPassword, expectRoleRestricted } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
 import { createBookingTestUsers, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
@@ -208,37 +208,20 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
     expect(response.status).toBe(400);
   });
 
-  it('rejects an unauthenticated request (401)', async () => {
+  it('rejects an unauthenticated request and a hiker (401/403)', async () => {
     const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
     });
 
-    const browser = createApiBrowser(baseUrl);
-    const response = await browser(
-      'PUT',
-      `/api/bookings/${created.data.id}/tables`,
-      { tables: [{ tableId: tableA.id, allocatedSeats: 3 }] }
-    );
-
-    expect(response.status).toBe(401);
-  });
-
-  it('rejects a hiker (403)', async () => {
-    const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 3
+    await expectRoleRestricted({
+      baseUrl,
+      deniedBrowser: hikerBrowser,
+      method: 'PUT',
+      path: `/api/bookings/${created.data.id}/tables`,
+      body: { tables: [{ tableId: tableA.id, allocatedSeats: 3 }] }
     });
-
-    const response = await hikerBrowser(
-      'PUT',
-      `/api/bookings/${created.data.id}/tables`,
-      { tables: [{ tableId: tableA.id, allocatedSeats: 3 }] }
-    );
-
-    expect(response.status).toBe(403);
   });
 
   it('returns 404 for a non-existent booking', async () => {
