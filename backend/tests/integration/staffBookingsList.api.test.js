@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
-import { createBookingTestUsers, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
+import { createBookingTestUsers, createActiveBooking, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingConfirmation: vi.fn().mockResolvedValue(true),
@@ -83,12 +83,11 @@ describe('GET /api/bookings/staff (MH-161)', () => {
   it('lists the active bookings of a slot with hiker, tables and requirements, for an employee', async () => {
     const hikerBrowser = await login(hiker.email);
 
-    const created = await hikerBrowser('POST', '/api/bookings', {
+    const created = await createActiveBooking(hikerBrowser, {
       slotId: slot.id,
       numberOfPeople: 2,
       dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
     });
-    expect(created.status).toBe(201);
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser('GET', listUrl(slot.id, slot.date));
@@ -96,7 +95,7 @@ describe('GET /api/bookings/staff (MH-161)', () => {
     expect(response.status).toBe(200);
     expect(response.data).toHaveLength(1);
     expect(response.data[0]).toMatchObject({
-      id: created.data.id,
+      id: created.id,
       numberOfPeople: 2,
       dietaryRequirements: [{ allergies: true, description: 'Peanuts' }],
       hiker: {
@@ -116,10 +115,7 @@ describe('GET /api/bookings/staff (MH-161)', () => {
 
   it('also allows a warden to list the bookings', async () => {
     const hikerBrowser = await login(hiker.email);
-    await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
+    await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     const wardenBrowser = await login(warden.email);
     const response = await wardenBrowser('GET', listUrl(slot.id, slot.date));
@@ -130,13 +126,10 @@ describe('GET /api/bookings/staff (MH-161)', () => {
 
   it('excludes cancelled bookings', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     const wardenBrowser = await login(warden.email);
-    const cancelled = await wardenBrowser('PATCH', `/api/bookings/${created.data.id}/cancel`);
+    const cancelled = await wardenBrowser('PATCH', `/api/bookings/${created.id}/cancel`);
     expect(cancelled.status).toBe(200);
 
     const response = await wardenBrowser('GET', listUrl(slot.id, slot.date));

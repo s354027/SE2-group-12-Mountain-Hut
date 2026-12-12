@@ -40,3 +40,12 @@ export async function createBookingTestUsers(models, hashPassword) {
 
   return { hiker, otherHiker, employee, warden };
 }
+
+/**
+ * Creates an active booking through the public API, as a browser already
+ * logged in as a hiker, and returns the created booking's data.
+ */
+export async function createActiveBooking(hikerBrowser, payload) {
+  const response = await hikerBrowser('POST', '/api/bookings', payload);
+  return response.data;
+}

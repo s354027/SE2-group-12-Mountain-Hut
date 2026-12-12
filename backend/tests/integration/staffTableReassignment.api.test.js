@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import { login as loginWithPassword, expectRoleRestricted } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
-import { createBookingTestUsers, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
+import { createBookingTestUsers, createActiveBooking, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingModification: vi.fn().mockResolvedValue(true),
@@ -88,16 +88,12 @@ async function login(email) {
 describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   it('lets an employee manually reassign the tables of a booking', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 3
-    });
-    expect(created.status).toBe(201);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
-      `/api/bookings/${created.data.id}/tables`,
+      `/api/bookings/${created.id}/tables`,
       {
         tables: [
           { tableId: tableA.id, allocatedSeats: 2 },
@@ -119,15 +115,12 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
 
   it('rejects when the allocated seats do not add up to the party size', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 3
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
-      `/api/bookings/${created.data.id}/tables`,
+      `/api/bookings/${created.id}/tables`,
       { tables: [{ tableId: tableA.id, allocatedSeats: 2 }] }
     );
 
@@ -137,15 +130,12 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
 
   it('rejects a table that does not belong to the slot', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 3
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
-      `/api/bookings/${created.data.id}/tables`,
+      `/api/bookings/${created.id}/tables`,
       { tables: [{ tableId: outsideTable.id, allocatedSeats: 3 }] }
     );
 
@@ -157,20 +147,13 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
     const hikerBrowser = await login(hiker.email);
     const otherHikerBrowser = await login(otherHiker.email);
 
-    const booking = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
-    const otherBooking = await otherHikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
-    expect(otherBooking.status).toBe(201);
+    const booking = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+    const otherBooking = await createActiveBooking(otherHikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     // Occupy the rest of tableB's seats with the other hiker's booking.
-    await models.BookingTable.destroy({ where: { bookingId: otherBooking.data.id } });
+    await models.BookingTable.destroy({ where: { bookingId: otherBooking.id } });
     await models.BookingTable.create({
-      bookingId: otherBooking.data.id,
+      bookingId: otherBooking.id,
       tableId: tableB.id,
       allocatedSeats: 3
     });
@@ -178,7 +161,7 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
-      `/api/bookings/${booking.data.id}/tables`,
+      `/api/bookings/${booking.id}/tables`,
       { tables: [{ tableId: tableB.id, allocatedSeats: 2 }] }
     );
 
@@ -188,15 +171,12 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
 
   it('rejects a duplicate table in the request (400)', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 3
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
-      `/api/bookings/${created.data.id}/tables`,
+      `/api/bookings/${created.id}/tables`,
       {
         tables: [
           { tableId: tableA.id, allocatedSeats: 1 },
@@ -210,16 +190,13 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
 
   it('rejects an unauthenticated request and a hiker (401/403)', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 3
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
     await expectRoleRestricted({
       baseUrl,
       deniedBrowser: hikerBrowser,
       method: 'PUT',
-      path: `/api/bookings/${created.data.id}/tables`,
+      path: `/api/bookings/${created.id}/tables`,
       body: { tables: [{ tableId: tableA.id, allocatedSeats: 3 }] }
     });
   });

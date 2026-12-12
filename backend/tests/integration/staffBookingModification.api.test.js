@@ -12,7 +12,7 @@ import {
 } from 'vitest';
 import { login as loginWithPassword, expectRoleRestricted } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
-import { createBookingTestUsers, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
+import { createBookingTestUsers, createActiveBooking, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingModification: vi.fn().mockResolvedValue(true),
@@ -84,22 +84,18 @@ async function login(email) {
 describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
   it('lets an employee change the party size, re-allocating tables', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
-    expect(created.status).toBe(201);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
+      `/api/bookings/${created.id}/staff`,
       { numberOfPeople: 5 }
     );
 
     expect(response.status).toBe(200);
     expect(response.data).toMatchObject({
-      id: created.data.id,
+      id: created.id,
       slotId: slot.id,
       numberOfPeople: 5,
       status: 'CONFIRMED'
@@ -113,15 +109,12 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
 
   it('lets an employee change allergy and dietary requirements without moving tables', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
+      `/api/bookings/${created.id}/staff`,
       {
         allergyFlag: true,
         allergyDescription: 'Peanuts',
@@ -137,22 +130,18 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
       dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
     });
     expect(response.data.tables.map((table) => table.tableNumber)).toEqual(
-      created.data.tables.map((table) => table.tableNumber)
+      created.tables.map((table) => table.tableNumber)
     );
   });
 
   it('rejects when there is not enough capacity for the larger party', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: smallCapacitySlot.id,
-      numberOfPeople: 2
-    });
-    expect(created.status).toBe(201);
+    const created = await createActiveBooking(hikerBrowser, { slotId: smallCapacitySlot.id, numberOfPeople: 2 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
+      `/api/bookings/${created.id}/staff`,
       { numberOfPeople: 3 }
     );
 
@@ -162,10 +151,7 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
 
   it('rejects modifying a booking of a slot that has already started', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     const startedSlot = await models.Slot.create({
       date: '2020-01-01',
@@ -177,13 +163,13 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
     });
     await models.Booking.update(
       { slotId: startedSlot.id },
-      { where: { id: created.data.id } }
+      { where: { id: created.id } }
     );
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
+      `/api/bookings/${created.id}/staff`,
       { numberOfPeople: 3 }
     );
 
@@ -193,31 +179,25 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
 
   it('rejects an unauthenticated request and a hiker (401/403)', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     await expectRoleRestricted({
       baseUrl,
       deniedBrowser: hikerBrowser,
       method: 'PATCH',
-      path: `/api/bookings/${created.data.id}/staff`,
+      path: `/api/bookings/${created.id}/staff`,
       body: { numberOfPeople: 3 }
     });
   });
 
   it('rejects a slotId field, which staff cannot change here (400)', async () => {
     const hikerBrowser = await login(hiker.email);
-    const created = await hikerBrowser('POST', '/api/bookings', {
-      slotId: slot.id,
-      numberOfPeople: 2
-    });
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
     const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PATCH',
-      `/api/bookings/${created.data.id}/staff`,
+      `/api/bookings/${created.id}/staff`,
       { slotId: smallCapacitySlot.id }
     );
 
