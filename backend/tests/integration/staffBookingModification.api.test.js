@@ -61,17 +61,17 @@ async function login(email) {
   return loginWithPassword(baseUrl, email, TEST_PASSWORD);
 }
 
+async function patchAsStaff(bookingId, body) {
+  const employeeBrowser = await login(employee.email);
+  return employeeBrowser('PATCH', `/api/bookings/${bookingId}/staff`, body);
+}
+
 describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
   it('lets an employee change the party size, re-allocating tables', async () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PATCH',
-      `/api/bookings/${created.id}/staff`,
-      { numberOfPeople: 5 }
-    );
+    const response = await patchAsStaff(created.id, { numberOfPeople: 5 });
 
     expect(response.status).toBe(200);
     expect(response.data).toMatchObject({
@@ -91,16 +91,11 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PATCH',
-      `/api/bookings/${created.id}/staff`,
-      {
-        allergyFlag: true,
-        allergyDescription: 'Peanuts',
-        dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
-      }
-    );
+    const response = await patchAsStaff(created.id, {
+      allergyFlag: true,
+      allergyDescription: 'Peanuts',
+      dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
+    });
 
     expect(response.status).toBe(200);
     expect(response.data).toMatchObject({
@@ -118,12 +113,7 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: smallCapacitySlot.id, numberOfPeople: 2 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PATCH',
-      `/api/bookings/${created.id}/staff`,
-      { numberOfPeople: 3 }
-    );
+    const response = await patchAsStaff(created.id, { numberOfPeople: 3 });
 
     expect(response.status).toBe(409);
     expect(response.data.error).toMatch(/capacity/i);
@@ -146,12 +136,7 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
       { where: { id: created.id } }
     );
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PATCH',
-      `/api/bookings/${created.id}/staff`,
-      { numberOfPeople: 3 }
-    );
+    const response = await patchAsStaff(created.id, { numberOfPeople: 3 });
 
     expect(response.status).toBe(409);
     expect(response.data.error).toBe('Slot has already started');
@@ -174,23 +159,13 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PATCH',
-      `/api/bookings/${created.id}/staff`,
-      { slotId: smallCapacitySlot.id }
-    );
+    const response = await patchAsStaff(created.id, { slotId: smallCapacitySlot.id });
 
     expect(response.status).toBe(400);
   });
 
   it('returns 404 for a non-existent booking', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PATCH',
-      '/api/bookings/999999/staff',
-      { numberOfPeople: 3 }
-    );
+    const response = await patchAsStaff(999999, { numberOfPeople: 3 });
 
     expect(response.status).toBe(404);
   });

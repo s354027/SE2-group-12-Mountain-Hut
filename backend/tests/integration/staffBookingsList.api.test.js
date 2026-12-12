@@ -67,6 +67,11 @@ function listUrl(slotId, date) {
   return `/api/bookings/staff?date=${date}&slotId=${slotId}`;
 }
 
+async function listAsEmployee(slotId, date) {
+  const employeeBrowser = await login(employee.email);
+  return employeeBrowser('GET', listUrl(slotId, date));
+}
+
 describe('GET /api/bookings/staff (MH-161)', () => {
   it('lists the active bookings of a slot with hiker, tables and requirements, for an employee', async () => {
     const hikerBrowser = await login(hiker.email);
@@ -77,8 +82,7 @@ describe('GET /api/bookings/staff (MH-161)', () => {
       dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
     });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser('GET', listUrl(slot.id, slot.date));
+    const response = await listAsEmployee(slot.id, slot.date);
 
     expect(response.status).toBe(200);
     expect(response.data).toHaveLength(1);
@@ -127,8 +131,7 @@ describe('GET /api/bookings/staff (MH-161)', () => {
   });
 
   it('returns an empty list for a slot without bookings', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser('GET', listUrl(slot.id, slot.date));
+    const response = await listAsEmployee(slot.id, slot.date);
 
     expect(response.status).toBe(200);
     expect(response.data).toEqual([]);
@@ -149,29 +152,25 @@ describe('GET /api/bookings/staff (MH-161)', () => {
   });
 
   it('rejects an invalid slotId (400)', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser('GET', listUrl('not-a-number', slot.date));
+    const response = await listAsEmployee('not-a-number', slot.date);
 
     expect(response.status).toBe(400);
   });
 
   it('rejects an invalid date (400)', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser('GET', listUrl(slot.id, 'not-a-date'));
+    const response = await listAsEmployee(slot.id, 'not-a-date');
 
     expect(response.status).toBe(400);
   });
 
   it('returns 404 when the slot does not match the given date', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser('GET', listUrl(slot.id, otherDateSlot.date));
+    const response = await listAsEmployee(slot.id, otherDateSlot.date);
 
     expect(response.status).toBe(404);
   });
 
   it('returns 404 for a non-existent slot', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser('GET', listUrl(999999, slot.date));
+    const response = await listAsEmployee(999999, slot.date);
 
     expect(response.status).toBe(404);
   });

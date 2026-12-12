@@ -64,22 +64,22 @@ async function login(email) {
   return loginWithPassword(baseUrl, email, TEST_PASSWORD);
 }
 
+async function putTablesAsStaff(bookingId, body) {
+  const employeeBrowser = await login(employee.email);
+  return employeeBrowser('PUT', `/api/bookings/${bookingId}/tables`, body);
+}
+
 describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   it('lets an employee manually reassign the tables of a booking', async () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PUT',
-      `/api/bookings/${created.id}/tables`,
-      {
-        tables: [
-          { tableId: tableA.id, allocatedSeats: 2 },
-          { tableId: tableB.id, allocatedSeats: 1 }
-        ]
-      }
-    );
+    const response = await putTablesAsStaff(created.id, {
+      tables: [
+        { tableId: tableA.id, allocatedSeats: 2 },
+        { tableId: tableB.id, allocatedSeats: 1 }
+      ]
+    });
 
     expect(response.status).toBe(200);
     expect(response.data.numberOfPeople).toBe(3);
@@ -96,12 +96,9 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PUT',
-      `/api/bookings/${created.id}/tables`,
-      { tables: [{ tableId: tableA.id, allocatedSeats: 2 }] }
-    );
+    const response = await putTablesAsStaff(created.id, {
+      tables: [{ tableId: tableA.id, allocatedSeats: 2 }]
+    });
 
     expect(response.status).toBe(400);
     expect(response.data.error).toMatch(/party size/i);
@@ -111,12 +108,9 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PUT',
-      `/api/bookings/${created.id}/tables`,
-      { tables: [{ tableId: outsideTable.id, allocatedSeats: 3 }] }
-    );
+    const response = await putTablesAsStaff(created.id, {
+      tables: [{ tableId: outsideTable.id, allocatedSeats: 3 }]
+    });
 
     expect(response.status).toBe(400);
     expect(response.data.error).toMatch(/does not belong to this slot/i);
@@ -137,12 +131,9 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
       allocatedSeats: 3
     });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PUT',
-      `/api/bookings/${booking.id}/tables`,
-      { tables: [{ tableId: tableB.id, allocatedSeats: 2 }] }
-    );
+    const response = await putTablesAsStaff(booking.id, {
+      tables: [{ tableId: tableB.id, allocatedSeats: 2 }]
+    });
 
     expect(response.status).toBe(409);
     expect(response.data.error).toMatch(/not enough free seats/i);
@@ -152,17 +143,12 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
     const hikerBrowser = await login(hiker.email);
     const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
 
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PUT',
-      `/api/bookings/${created.id}/tables`,
-      {
-        tables: [
-          { tableId: tableA.id, allocatedSeats: 1 },
-          { tableId: tableA.id, allocatedSeats: 2 }
-        ]
-      }
-    );
+    const response = await putTablesAsStaff(created.id, {
+      tables: [
+        { tableId: tableA.id, allocatedSeats: 1 },
+        { tableId: tableA.id, allocatedSeats: 2 }
+      ]
+    });
 
     expect(response.status).toBe(400);
   });
@@ -181,12 +167,9 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('returns 404 for a non-existent booking', async () => {
-    const employeeBrowser = await login(employee.email);
-    const response = await employeeBrowser(
-      'PUT',
-      '/api/bookings/999999/tables',
-      { tables: [{ tableId: tableA.id, allocatedSeats: 3 }] }
-    );
+    const response = await putTablesAsStaff(999999, {
+      tables: [{ tableId: tableA.id, allocatedSeats: 3 }]
+    });
 
     expect(response.status).toBe(404);
   });
