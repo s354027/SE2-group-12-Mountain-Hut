@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireRole } from '../middleware/requireRole.js';
 import { requirePasswordChanged } from '../middleware/requirePasswordChanged.js';
-import { createBooking, createStaffBooking, cancelBooking, modifyBooking, modifyBookingByStaff, listStaffBookings } from '../controllers/bookingController.js';
+import { createBooking, createStaffBooking, cancelBooking, modifyBooking, modifyBookingByStaff, reassignBookingTables, listStaffBookings } from '../controllers/bookingController.js';
 
 const router = Router();
 
@@ -62,6 +62,18 @@ router.patch(
   requireAuth,
   requireRole('EMPLOYEE', 'WARDEN'),
   modifyBookingByStaff
+);
+
+/**
+ * PUT /api/bookings/:id/tables
+ * Lets staff manually reassign the tables of a booking (MH-13/MH-172),
+ * overriding the automatic MH-01 allocation.
+ */
+router.put(
+  '/:id/tables',
+  requireAuth,
+  requireRole('EMPLOYEE', 'WARDEN'),
+  reassignBookingTables
 );
 
 /**
