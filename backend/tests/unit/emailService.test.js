@@ -23,6 +23,19 @@ import {
 // Captured right after import, before beforeEach() clears the mocks below.
 const errorHandler = on.mock.calls.find(([event]) => event === "error")?.[1];
 
+// (to, username, reservationId, date, slotStart, slotEnd) shared by every
+// booking email call in this file.
+const BASE_ARGS = ["hiker@example.com", "John Doe", 42, "01/06/2024", "10:00", "11:00"];
+
+// Invalid-argument cases shared by every booking email (confirmation,
+// modification, cancellation): only the field under test differs.
+const COMMON_INVALID_CASES = [
+  ["recipient", ["", "John Doe", 42, "01/06/2024", "10:00", "11:00", 2]],
+  ["username", ["hiker@example.com", "", 42, "01/06/2024", "10:00", "11:00", 2]],
+  ["reservation ID", ["hiker@example.com", "John Doe", 1.5, "01/06/2024", "10:00", "11:00", 2]],
+  ["party size", ["hiker@example.com", "John Doe", 42, "01/06/2024", "10:00", "11:00", 0]],
+];
+
 describe("emailService", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -38,16 +51,7 @@ describe("emailService", () => {
     sendMail.mockResolvedValue({ messageId: "message-123" });
 
     await expect(
-      sendBookingConfirmation(
-        "hiker@example.com",
-        "John Doe",
-        42,
-        "01/06/2024",
-        "10:00",
-        "11:00",
-        2,
-        "Window seat",
-      ),
+      sendBookingConfirmation(...BASE_ARGS, 2, "Window seat"),
     ).resolves.toBe(true);
 
     expect(sendMail).toHaveBeenCalledWith({
@@ -65,15 +69,7 @@ describe("emailService", () => {
   it("uses the default text when party requirements are omitted", async () => {
     sendMail.mockResolvedValue({ messageId: "message-123" });
 
-    await sendBookingConfirmation(
-      "hiker@example.com",
-      "John Doe",
-      42,
-      "01/06/2024",
-      "10:00",
-      "11:00",
-      2,
-    );
+    await sendBookingConfirmation(...BASE_ARGS, 2);
 
     expect(sendMail.mock.calls[0][0].html).toContain("None specified");
   });
@@ -81,16 +77,7 @@ describe("emailService", () => {
   it("sends a distinct booking update email", async () => {
     sendMail.mockResolvedValue({ messageId: "message-123" });
 
-    await sendBookingModification(
-      "hiker@example.com",
-      "John Doe",
-      42,
-      "01/06/2024",
-      "10:00",
-      "11:00",
-      3,
-      "Window seat",
-    );
+    await sendBookingModification(...BASE_ARGS, 3, "Window seat");
 
     expect(sendMail).toHaveBeenCalledWith({
       from: "<noreply@mountainhut.it>",
@@ -106,17 +93,7 @@ describe("emailService", () => {
   it("mentions staff in the update email when the change was made by staff (MH-198)", async () => {
     sendMail.mockResolvedValue({ messageId: "message-123" });
 
-    await sendBookingModification(
-      "hiker@example.com",
-      "John Doe",
-      42,
-      "01/06/2024",
-      "10:00",
-      "11:00",
-      3,
-      "Window seat",
-      true,
-    );
+    await sendBookingModification(...BASE_ARGS, 3, "Window seat", true);
 
     expect(sendMail.mock.calls[0][0].html).toContain("Our staff has updated your reservation");
   });
@@ -124,17 +101,7 @@ describe("emailService", () => {
   it("sends a booking cancellation email with the booking details (MH-198)", async () => {
     sendMail.mockResolvedValue({ messageId: "message-123" });
 
-    await expect(
-      sendBookingCancellation(
-        "hiker@example.com",
-        "John Doe",
-        42,
-        "01/06/2024",
-        "10:00",
-        "11:00",
-        2,
-      ),
-    ).resolves.toBe(true);
+    await expect(sendBookingCancellation(...BASE_ARGS, 2)).resolves.toBe(true);
 
     expect(sendMail).toHaveBeenCalledWith({
       from: "<noreply@mountainhut.it>",
@@ -149,12 +116,7 @@ describe("emailService", () => {
     expect(sendMail.mock.calls[0][0].html).toContain("2 people");
   });
 
-  it.each([
-    ["recipient", ["", "John Doe", 42, "01/06/2024", "10:00", "11:00", 2]],
-    ["username", ["hiker@example.com", "", 42, "01/06/2024", "10:00", "11:00", 2]],
-    ["reservation ID", ["hiker@example.com", "John Doe", 1.5, "01/06/2024", "10:00", "11:00", 2]],
-    ["party size", ["hiker@example.com", "John Doe", 42, "01/06/2024", "10:00", "11:00", 0]],
-  ])("rejects an invalid %s in the cancellation email", async (_field, args) => {
+  it.each(COMMON_INVALID_CASES)("rejects an invalid %s in the cancellation email", async (_field, args) => {
     await expect(sendBookingCancellation(...args)).rejects.toThrow(TypeError);
     expect(sendMail).not.toHaveBeenCalled();
   });
@@ -162,46 +124,12 @@ describe("emailService", () => {
   it("returns false when sending the email fails", async () => {
     sendMail.mockRejectedValue(new Error("SMTP unavailable"));
 
-    await expect(
-      sendBookingConfirmation(
-        "hiker@example.com",
-        "John Doe",
-        42,
-        "01/06/2024",
-        "10:00",
-        "11:00",
-        2,
-      ),
-    ).resolves.toBe(false);
+    await expect(sendBookingConfirmation(...BASE_ARGS, 2)).resolves.toBe(false);
   });
 
   it.each([
-    ["recipient", ["", "John Doe", 42, "01/06/2024", "10:00", "11:00", 2]],
-    [
-      "username",
-      ["hiker@example.com", "", 42, "01/06/2024", "10:00", "11:00", 2],
-    ],
-    [
-      "reservation ID",
-      ["hiker@example.com", "John Doe", 1.5, "01/06/2024", "10:00", "11:00", 2],
-    ],
-    [
-      "party size",
-      ["hiker@example.com", "John Doe", 42, "01/06/2024", "10:00", "11:00", 0],
-    ],
-    [
-      "party requirements",
-      [
-        "hiker@example.com",
-        "John Doe",
-        42,
-        "01/06/2024",
-        "10:00",
-        "11:00",
-        2,
-        -1,
-      ],
-    ],
+    ...COMMON_INVALID_CASES,
+    ["party requirements", ["hiker@example.com", "John Doe", 42, "01/06/2024", "10:00", "11:00", 2, -1]],
   ])("rejects an invalid %s", async (_field, args) => {
     await expect(sendBookingConfirmation(...args)).rejects.toThrow(TypeError);
     expect(sendMail).not.toHaveBeenCalled();
