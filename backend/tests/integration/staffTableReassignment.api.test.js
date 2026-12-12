@@ -12,6 +12,7 @@ import {
 } from 'vitest';
 import { createBrowser as createApiBrowser, login as loginWithPassword } from '../helpers/apiBrowser.js';
 import { startTestApp } from '../helpers/testApp.js';
+import { createBookingTestUsers, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingModification: vi.fn().mockResolvedValue(true),
@@ -19,29 +20,12 @@ vi.mock('../../src/services/emailService.js', () => ({
   verifyTransporter: vi.fn()
 }));
 
-const PASSWORD = 'test-password-123';
-const HIKER = {
-  firstName: 'Ada',
-  lastName: 'Lovelace',
-  email: 'hiker.rearrange@test.it',
-  role: 'HIKER'
-};
-const OTHER_HIKER = {
-  firstName: 'Marco',
-  lastName: 'Bianchi',
-  email: 'other.rearrange@test.it',
-  role: 'HIKER'
-};
-const EMPLOYEE = {
-  firstName: 'Test',
-  lastName: 'Employee',
-  email: 'employee.rearrange@test.it',
-  role: 'EMPLOYEE'
-};
-
 let testApp;
 let models;
 let baseUrl;
+let hiker;
+let otherHiker;
+let employee;
 let slot;
 let tableA;
 let tableB;
@@ -51,10 +35,7 @@ beforeAll(async () => {
   testApp = await startTestApp('mh-rearrange-tables-');
   ({ models, baseUrl } = testApp);
 
-  const passwordHash = await testApp.hashPassword(PASSWORD);
-  await models.User.create({ ...HIKER, passwordHash });
-  await models.User.create({ ...OTHER_HIKER, passwordHash });
-  await models.User.create({ ...EMPLOYEE, passwordHash });
+  ({ hiker, otherHiker, employee } = await createBookingTestUsers(models, testApp.hashPassword));
 
   slot = await models.Slot.create({
     date: '2030-08-20',
@@ -101,19 +82,19 @@ afterAll(async () => {
 });
 
 async function login(email) {
-  return loginWithPassword(baseUrl, email, PASSWORD);
+  return loginWithPassword(baseUrl, email, TEST_PASSWORD);
 }
 
 describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   it('lets an employee manually reassign the tables of a booking', async () => {
-    const hikerBrowser = await login(HIKER.email);
+    const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
     });
     expect(created.status).toBe(201);
 
-    const employeeBrowser = await login(EMPLOYEE.email);
+    const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
       `/api/bookings/${created.data.id}/tables`,
@@ -137,13 +118,13 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('rejects when the allocated seats do not add up to the party size', async () => {
-    const hikerBrowser = await login(HIKER.email);
+    const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
     });
 
-    const employeeBrowser = await login(EMPLOYEE.email);
+    const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
       `/api/bookings/${created.data.id}/tables`,
@@ -155,13 +136,13 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('rejects a table that does not belong to the slot', async () => {
-    const hikerBrowser = await login(HIKER.email);
+    const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
     });
 
-    const employeeBrowser = await login(EMPLOYEE.email);
+    const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
       `/api/bookings/${created.data.id}/tables`,
@@ -173,8 +154,8 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('rejects a table without enough free seats once other bookings are considered', async () => {
-    const hikerBrowser = await login(HIKER.email);
-    const otherHikerBrowser = await login(OTHER_HIKER.email);
+    const hikerBrowser = await login(hiker.email);
+    const otherHikerBrowser = await login(otherHiker.email);
 
     const booking = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
@@ -194,7 +175,7 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
       allocatedSeats: 3
     });
 
-    const employeeBrowser = await login(EMPLOYEE.email);
+    const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
       `/api/bookings/${booking.data.id}/tables`,
@@ -206,13 +187,13 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('rejects a duplicate table in the request (400)', async () => {
-    const hikerBrowser = await login(HIKER.email);
+    const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
     });
 
-    const employeeBrowser = await login(EMPLOYEE.email);
+    const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
       `/api/bookings/${created.data.id}/tables`,
@@ -228,7 +209,7 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('rejects an unauthenticated request (401)', async () => {
-    const hikerBrowser = await login(HIKER.email);
+    const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
@@ -245,7 +226,7 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('rejects a hiker (403)', async () => {
-    const hikerBrowser = await login(HIKER.email);
+    const hikerBrowser = await login(hiker.email);
     const created = await hikerBrowser('POST', '/api/bookings', {
       slotId: slot.id,
       numberOfPeople: 3
@@ -261,7 +242,7 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
   });
 
   it('returns 404 for a non-existent booking', async () => {
-    const employeeBrowser = await login(EMPLOYEE.email);
+    const employeeBrowser = await login(employee.email);
     const response = await employeeBrowser(
       'PUT',
       '/api/bookings/999999/tables',
