@@ -4,6 +4,7 @@ import {
   cancelBooking as cancelBookingService,
   modifyBookingForHiker,
   modifyBookingByStaff as modifyBookingByStaffService,
+  reassignBookingTables as reassignBookingTablesService,
   getStaffBookingsForSlot,
   BookingError,
 } from "../services/bookingService.js";
@@ -308,6 +309,45 @@ export async function modifyBookingByStaff(req, res) {
     }
     console.error("Staff booking modification failed:", error);
     return res.status(500).json({ error: "Unable to modify booking" });
+  }
+}
+
+/**
+ * PUT /api/bookings/:id/tables
+ * Lets staff manually reassign the tables of a booking (MH-13/MH-172),
+ * overriding the automatic MH-01 allocation.
+ */
+export async function reassignBookingTables(req, res) {
+  const bookingId = Number(req.params.id);
+  const body = req.body;
+
+  if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
+    return res
+      .status(400)
+      .json({ error: "bookingId must be a positive integer" });
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ error: "Invalid request body" });
+  }
+
+  try {
+    const booking = await reassignBookingTablesService({
+      bookingId,
+      tables: body.tables,
+    });
+
+    return res.status(200).json(booking);
+  } catch (error) {
+    if (error instanceof BookingError) {
+      return res.status(error.status).json({
+        error: error.message,
+      });
+    }
+    if (error.name === "SequelizeValidationError") {
+      return res.status(400).json({ error: "Invalid booking data" });
+    }
+    console.error("Table reassignment failed:", error);
+    return res.status(500).json({ error: "Unable to reassign tables" });
   }
 }
 

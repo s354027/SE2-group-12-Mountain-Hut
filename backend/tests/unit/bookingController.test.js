@@ -5,12 +5,14 @@ const {
   createBookingByStaff,
   modifyBookingForHiker,
   modifyBookingByStaff: modifyBookingByStaffService,
+  reassignBookingTables: reassignBookingTablesService,
   getStaffBookingsForSlot,
 } = vi.hoisted(() => ({
   createBookingForHiker: vi.fn(),
   createBookingByStaff: vi.fn(),
   modifyBookingForHiker: vi.fn(),
   modifyBookingByStaff: vi.fn(),
+  reassignBookingTables: vi.fn(),
   getStaffBookingsForSlot: vi.fn(),
 }));
 
@@ -27,6 +29,7 @@ vi.mock("../../src/services/bookingService.js", () => {
     createBookingByStaff,
     modifyBookingForHiker,
     modifyBookingByStaff: modifyBookingByStaffService,
+    reassignBookingTables: reassignBookingTablesService,
     getStaffBookingsForSlot,
     BookingError,
   };
@@ -47,6 +50,7 @@ import {
   createStaffBooking,
   modifyBooking,
   modifyBookingByStaff,
+  reassignBookingTables,
   listStaffBookings,
 } from "../../src/controllers/bookingController.js";
 import { BookingError } from "../../src/services/bookingService.js";
@@ -498,6 +502,107 @@ describe("modifyBookingByStaff", () => {
     });
     expect(console.error).toHaveBeenCalledWith(
       "Staff booking modification failed:",
+      error,
+    );
+  });
+});
+
+describe("reassignBookingTables", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  function tablesReq(id, body) {
+    return { params: { id }, body };
+  }
+
+  it("returns 400 for an invalid booking ID", async () => {
+    const res = mockRes();
+    await reassignBookingTables(
+      tablesReq("abc", { tables: [{ tableId: 1, allocatedSeats: 3 }] }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "bookingId must be a positive integer",
+    });
+    expect(reassignBookingTablesService).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for an invalid request body", async () => {
+    const res = mockRes();
+    await reassignBookingTables(tablesReq("12", null), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Invalid request body" });
+  });
+
+  it("reassigns the tables and returns the updated booking", async () => {
+    const booking = { id: 12, slotId: 4, numberOfPeople: 3 };
+    reassignBookingTablesService.mockResolvedValue(booking);
+    const res = mockRes();
+    const tables = [{ tableId: 1, allocatedSeats: 3 }];
+
+    await reassignBookingTables(tablesReq("12", { tables }), res);
+
+    expect(reassignBookingTablesService).toHaveBeenCalledWith({
+      bookingId: 12,
+      tables,
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(booking);
+  });
+
+  it("returns the BookingError status and message", async () => {
+    reassignBookingTablesService.mockRejectedValue(
+      new BookingError(409, "Not enough free seats on table 1"),
+    );
+    const res = mockRes();
+
+    await reassignBookingTables(
+      tablesReq("12", { tables: [{ tableId: 1, allocatedSeats: 3 }] }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Not enough free seats on table 1",
+    });
+  });
+
+  it("returns 400 for a Sequelize validation error", async () => {
+    const error = new Error("boom");
+    error.name = "SequelizeValidationError";
+    reassignBookingTablesService.mockRejectedValue(error);
+    const res = mockRes();
+
+    await reassignBookingTables(
+      tablesReq("12", { tables: [{ tableId: 1, allocatedSeats: 3 }] }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ error: "Invalid booking data" });
+  });
+
+  it("returns 500 for an unexpected error", async () => {
+    const error = new Error("boom");
+    reassignBookingTablesService.mockRejectedValue(error);
+    const res = mockRes();
+
+    await reassignBookingTables(
+      tablesReq("12", { tables: [{ tableId: 1, allocatedSeats: 3 }] }),
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      error: "Unable to reassign tables",
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      "Table reassignment failed:",
       error,
     );
   });
