@@ -211,6 +211,7 @@ async function loadBookingDto(transaction, bookingId) {
     allergyFlag: booking.allergyFlag,
     allergyDescription: booking.allergyDescription,
     dietaryRequirements: booking.dietaryRequirements,
+    modifiedByStaffAt: booking.modifiedByStaffAt,
     slot: booking.slot,
     tables: mapBookedTables(booking.tables),
   };
@@ -971,6 +972,7 @@ export async function modifyBookingByStaff({
           ? finalAllergyDescription.trim()
           : null,
         dietaryRequirements: cleanedDietaryRequirements,
+        modifiedByStaffAt: new Date(),
       },
       { transaction },
     );
@@ -1116,7 +1118,10 @@ export async function reassignBookingTables({ bookingId, tables }) {
       { replace: true },
     );
 
-    // 6. Reload the final table assignment
+    // 6. Record that staff touched this booking (MH-198).
+    await booking.update({ modifiedByStaffAt: new Date() }, { transaction });
+
+    // 7. Reload the final table assignment
     return loadBookingDto(transaction, booking.id);
   });
 }

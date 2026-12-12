@@ -16,6 +16,7 @@ import { createBookingTestUsers, createActiveBooking, createSlotWithTables, TEST
 
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingConfirmation: vi.fn().mockResolvedValue(true),
+  sendBookingCancellation: vi.fn().mockResolvedValue(true),
   verifyTransporter: vi.fn()
 }));
 

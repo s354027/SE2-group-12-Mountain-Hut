@@ -12,6 +12,7 @@ import {
 import {
   notifyBookingConfirmed,
   notifyBookingModified,
+  notifyBookingCancelled,
 } from "../services/bookingNotifications.js";
 
 /**
@@ -161,12 +162,24 @@ export async function cancelBooking(req, res) {
     });
   }
 
+  const cancelledByStaff = req.session.user.role !== "HIKER";
+
   try {
     const booking = await cancelBookingService({
       bookingId,
-      hikerId:
-        req.session.user.role === "HIKER" ? req.session.user.id : undefined,
+      hikerId: cancelledByStaff ? undefined : req.session.user.id,
     });
+
+    // Notify the hiker only when staff cancelled on their behalf (MH-198):
+    // a hiker cancelling their own booking doesn't need to be told the hut
+    // did it.
+    if (cancelledByStaff) {
+      try {
+        await notifyBookingCancelled(booking.id);
+      } catch (error) {
+        console.error("Booking cancellation notification failed:", error);
+      }
+    }
 
     return res.status(200).json(booking);
   } catch (error) {
@@ -290,9 +303,10 @@ export async function modifyBookingByStaff(req, res) {
       dietaryRequirements: body.dietaryRequirements,
     });
 
-    // Send the updated reservation details after the change commits.
+    // Send the updated reservation details after the change commits,
+    // flagging it as a staff-made change (MH-198).
     try {
-      await notifyBookingModified(booking.id);
+      await notifyBookingModified(booking.id, true);
     } catch (error) {
       console.error("Booking modification notification failed:", error);
     }
@@ -335,6 +349,13 @@ export async function reassignBookingTables(req, res) {
       bookingId,
       tables: body.tables,
     });
+
+    // Notify the hiker that staff changed their reservation (MH-198).
+    try {
+      await notifyBookingModified(booking.id, true);
+    } catch (error) {
+      console.error("Booking modification notification failed:", error);
+    }
 
     return res.status(200).json(booking);
   } catch (error) {

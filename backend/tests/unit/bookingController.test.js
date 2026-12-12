@@ -443,7 +443,7 @@ describe("modifyBookingByStaff", () => {
     expect(modifyBookingByStaffService).toHaveBeenCalledWith(
       expect.objectContaining({ bookingId: 12, numberOfPeople: 3 }),
     );
-    expect(notifyBookingModified).toHaveBeenCalledWith(booking.id);
+    expect(notifyBookingModified).toHaveBeenCalledWith(booking.id, true);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(booking);
   });
@@ -539,9 +539,10 @@ describe("reassignBookingTables", () => {
     expect(res.json).toHaveBeenCalledWith({ error: "Invalid request body" });
   });
 
-  it("reassigns the tables and returns the updated booking", async () => {
+  it("reassigns the tables, notifies the hiker and returns the updated booking", async () => {
     const booking = { id: 12, slotId: 4, numberOfPeople: 3 };
     reassignBookingTablesService.mockResolvedValue(booking);
+    notifyBookingModified.mockResolvedValue(true);
     const res = mockRes();
     const tables = [{ tableId: 1, allocatedSeats: 3 }];
 
@@ -551,6 +552,27 @@ describe("reassignBookingTables", () => {
       bookingId: 12,
       tables,
     });
+    expect(notifyBookingModified).toHaveBeenCalledWith(booking.id, true);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(booking);
+  });
+
+  it("returns the updated booking even when its notification fails", async () => {
+    const booking = { id: 12, slotId: 4, numberOfPeople: 3 };
+    const notificationError = new Error("SMTP unavailable");
+    reassignBookingTablesService.mockResolvedValue(booking);
+    notifyBookingModified.mockRejectedValue(notificationError);
+    const res = mockRes();
+
+    await reassignBookingTables(
+      tablesReq("12", { tables: [{ tableId: 1, allocatedSeats: 3 }] }),
+      res,
+    );
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Booking modification notification failed:",
+      notificationError,
+    );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(booking);
   });

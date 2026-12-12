@@ -56,29 +56,54 @@ export const verifyTransporter = async () => {
   }
 };
 
-/**
- * Sends a booking email to the specified recipient.
- * @param {string} to The recipient's email address.
- * @param {string} username The name of the user making the reservation.
- * @param {number} reservationId The unique identifier for the reservation.
- * @param {string} date The slot date, in the format "DD/MM/YYYY".
- * @param {string} slotStart The slot start time, in the format "HH:MM".
- * @param {string} slotEnd The slot end time, in the format "HH:MM".
- * @param {number} partySize The number of guests in the reservation.
- * @param {string|null} partyRequirements Any requirements provided for the party.
- * @returns {Promise<boolean>} Returns true if the email was sent successfully, false otherwise.
- */
-async function sendBookingEmail(
-  to,
-  username,
-  reservationId,
-  date,
-  slotStart,
-  slotEnd,
-  partySize,
-  partyRequirements = null,
-  isModification = false,
-) {
+// One icon/label/value row of a details card, as used by every booking email.
+function detailRowHtml(icon, label, value) {
+  return `
+      <table role="presentation" style="width: 100%; border-collapse: collapse; margin-top: 12px;">
+        <tr>
+          <td style="width: 40px; vertical-align: middle;">
+            <div style="background-color: #f0f0f0; width: 34px; height: 34px; border-radius: 6px; text-align: center; line-height: 34px; font-size: 18px;">${icon}</div>
+          </td>
+          <td style="vertical-align: middle; padding-left: 10px;">
+            <div style="font-size: 11px; text-transform: capitalize; color: #6b7c73; font-weight: bold;">${label}</div>
+            <div style="font-size: 15px; color: #2c3e35; font-weight: bold;">${value}</div>
+          </td>
+        </tr>
+      </table>`;
+}
+
+// The bordered card listing a booking's details, one row per entry,
+// separated by a horizontal rule.
+function detailsCardHtml(rows) {
+  const rowsHtml = rows
+    .map(([icon, label, value]) => detailRowHtml(icon, label, value))
+    .join('\n      <hr style="border: none; border-top: 1px solid #e2e8e4; margin: 10px 0;">\n');
+
+  return `
+    <div style="border: 1px solid #e2e8e4; border-radius: 10px; padding: 15px; margin: 0 0 24px 0; width: 100%; max-width: 340px;">
+      ${rowsHtml}
+    </div>`;
+}
+
+// The shared outer layout of every booking-related email.
+function emailShellHtml({ title, username, introduction, detailsHtml, closing, footer }) {
+  return `
+  <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 28px auto 0; padding: 28px;">
+    <h1 style="color: #1a3a2a; margin-top: 0;">${title}</h1>
+    <p>Dear ${username},</p>
+    <p>${introduction}</p>
+    ${detailsHtml}
+    <p>${closing}</p>
+    <p>See you soon!<br><strong>The Mountain Hut Team</strong></p>
+
+    <hr style="border: none; border-top: 1px solid #e2e8e4; margin: 20px 0; width: 100%">
+
+    <p style="font-size: 12px; margin: 0; color: #777; text-align: center;">${footer}</p>
+  </div>
+  `;
+}
+
+function validateBookingEmailArgs(to, username, reservationId, partySize, partyRequirements) {
   if (typeof to !== "string" || !to.trim()) {
     throw new TypeError("to must be a non-empty email address");
   }
@@ -92,11 +117,40 @@ async function sendBookingEmail(
     throw new TypeError("partySize must be a positive integer");
   }
   if (
+    partyRequirements !== undefined &&
     partyRequirements !== null &&
     typeof partyRequirements !== "string"
   ) {
     throw new TypeError("partyRequirements must be a string or null");
   }
+}
+
+/**
+ * Sends a booking email to the specified recipient.
+ * @param {string} to The recipient's email address.
+ * @param {string} username The name of the user making the reservation.
+ * @param {number} reservationId The unique identifier for the reservation.
+ * @param {string} date The slot date, in the format "DD/MM/YYYY".
+ * @param {string} slotStart The slot start time, in the format "HH:MM".
+ * @param {string} slotEnd The slot end time, in the format "HH:MM".
+ * @param {number} partySize The number of guests in the reservation.
+ * @param {string|null} partyRequirements Any requirements provided for the party.
+ * @param {boolean} modifiedByStaff Whether the change was made by staff rather than the hiker.
+ * @returns {Promise<boolean>} Returns true if the email was sent successfully, false otherwise.
+ */
+async function sendBookingEmail(
+  to,
+  username,
+  reservationId,
+  date,
+  slotStart,
+  slotEnd,
+  partySize,
+  partyRequirements = null,
+  isModification = false,
+  modifiedByStaff = false,
+) {
+  validateBookingEmailArgs(to, username, reservationId, partySize, partyRequirements);
 
   const subject = isModification
     ? `Booking Updated #${reservationId}`
@@ -105,7 +159,9 @@ async function sendBookingEmail(
     ? "Your Reservation Has Been Updated"
     : "Your Reservation Is Confirmed! 🥳";
   const introduction = isModification
-    ? "The changes to your reservation have been saved. Here are the updated details:"
+    ? modifiedByStaff
+      ? "Our staff has updated your reservation. Here are the updated details:"
+      : "The changes to your reservation have been saved. Here are the updated details:"
     : "We are pleased to confirm your reservation. Here are the details of your booking:";
   const closing = isModification
     ? "If you did not request this change, please contact the Mountain Hut team."
@@ -114,82 +170,18 @@ async function sendBookingEmail(
     ? "This is an automated reservation update email."
     : "This is an automated reservation confirmation email.";
 
-  const html = `
-  <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 28px auto 0; padding: 28px;">
-    <h1 style="color: #1a3a2a; margin-top: 0;">${title}</h1>
-    <p>Dear ${username},</p>
-    <p>${introduction}</p>
-  
+  const detailsHtml = `
     <div style="font-size: 14px; font-weight: bold; margin-bottom: 12px; width: 100%; max-width: 340px;">
       Booking reference: <span style="font-size: 16px;">#${reservationId}</span>
     </div>
-  
-    <div style="border: 1px solid #e2e8e4; border-radius: 10px; padding: 15px; margin: 0 0 24px 0; width: 100%; max-width: 340px;">
-    
-      <table role="presentation" style="width: 100%; border-collapse: collapse; margin-bottom: 12px;">
-        <tr>
-          <td style="width: 40px; vertical-align: middle;">
-            <div style="background-color: #f0f0f0; width: 34px; height: 34px; border-radius: 6px; text-align: center; line-height: 34px; font-size: 18px;">📅</div>
-          </td>
-          <td style="vertical-align: middle; padding-left: 10px;">
-            <div style="font-size: 11px; text-transform: capitalize; color: #6b7c73; font-weight: bold;">Date</div>
-            <div style="font-size: 15px; color: #2c3e35; font-weight: bold;">${date}</div>
-          </td>
-        </tr>
-      </table>
-    
-      <hr style="border: none; border-top: 1px solid #e2e8e4; margin: 10px 0;">
-    
-      <table role="presentation" style="width: 100%; border-collapse: collapse; margin-bottom: 12px; margin-top: 12px;">
-        <tr>
-          <td style="width: 40px; vertical-align: middle;">
-            <div style="background-color: #f0f0f0; width: 34px; height: 34px; border-radius: 6px; text-align: center; line-height: 34px; font-size: 18px;">⏰</div>
-          </td>
-          <td style="vertical-align: middle; padding-left: 10px;">
-            <div style="font-size: 11px; text-transform: capitalize; color: #6b7c73; font-weight: bold;">Time</div>
-            <div style="font-size: 15px; color: #2c3e35; font-weight: bold;">${slotStart} – ${slotEnd}</div>
-          </td>
-        </tr>
-      </table>
-    
-      <hr style="border: none; border-top: 1px solid #e2e8e4; margin: 10px 0;">
-      
-      <table role="presentation" style="width: 100%; border-collapse: collapse; margin-top: 12px;">
-        <tr>
-          <td style="width: 40px; vertical-align: middle;">
-            <div style="background-color: #f0f0f0; width: 34px; height: 34px; border-radius: 6px; text-align: center; line-height: 34px; font-size: 18px;">👥</div>
-          </td>
-          <td style="vertical-align: middle; padding-left: 10px;">
-            <div style="font-size: 11px; text-transform: capitalize; color: #6b7c73; font-weight: bold;">Party size</div>
-            <div style="font-size: 15px; color: #2c3e35; font-weight: bold;">${partySize} people</div>
-          </td>
-        </tr>
-      </table>
+    ${detailsCardHtml([
+      ["📅", "Date", date],
+      ["⏰", "Time", `${slotStart} – ${slotEnd}`],
+      ["👥", "Party size", `${partySize} people`],
+      ["📝", "Party requirements", partyRequirements?.trim() || "None specified"],
+    ])}`;
 
-      <hr style="border: none; border-top: 1px solid #e2e8e4; margin: 10px 0;">
-
-      <table role="presentation" style="width: 100%; border-collapse: collapse; margin-top: 12px;">
-        <tr>
-          <td style="width: 40px; vertical-align: middle;">
-            <div style="background-color: #f0f0f0; width: 34px; height: 34px; border-radius: 6px; text-align: center; line-height: 34px; font-size: 18px;">📝</div>
-          </td>
-          <td style="vertical-align: middle; padding-left: 10px;">
-            <div style="font-size: 11px; text-transform: capitalize; color: #6b7c73; font-weight: bold;">Party requirements</div>
-            <div style="font-size: 14px; color: #2c3e35; font-weight: bold;">${partyRequirements?.trim() || "None specified"}</div>
-          </td>
-        </tr>
-      </table>
-      
-    </div>
-  
-    <p>${closing}</p>
-    <p>See you soon!<br><strong>The Mountain Hut Team</strong></p>
-    
-    <hr style="border: none; border-top: 1px solid #e2e8e4; margin: 20px 0; width: 100%">
-    
-    <p style="font-size: 12px; margin: 0; color: #777; text-align: center;">${footer}</p>
-  </div>
-  `;
+  const html = emailShellHtml({ title, username, introduction, detailsHtml, closing, footer });
   return await sendEmail(to, subject, html);
 }
 
@@ -200,9 +192,49 @@ export function sendBookingConfirmation(
 }
 
 export function sendBookingModification(
-  to, username, reservationId, date, slotStart, slotEnd, partySize, partyRequirements = null
+  to, username, reservationId, date, slotStart, slotEnd, partySize, partyRequirements = null, modifiedByStaff = false
 ) {
-  return sendBookingEmail(to, username, reservationId, date, slotStart, slotEnd, partySize, partyRequirements, true);
+  return sendBookingEmail(to, username, reservationId, date, slotStart, slotEnd, partySize, partyRequirements, true, modifiedByStaff);
+}
+
+/**
+ * Sends the "cancelled by the hut" email to the hiker (MH-15/MH-198):
+ * cancellation is staff-only in this app, so there is only one wording.
+ * @param {string} to The recipient's email address.
+ * @param {string} username The name of the user who made the reservation.
+ * @param {number} reservationId The unique identifier for the reservation.
+ * @param {string} date The slot date, in the format "DD/MM/YYYY".
+ * @param {string} slotStart The slot start time, in the format "HH:MM".
+ * @param {string} slotEnd The slot end time, in the format "HH:MM".
+ * @param {number} partySize The number of guests in the reservation.
+ * @returns {Promise<boolean>} Returns true if the email was sent successfully, false otherwise.
+ */
+export async function sendBookingCancellation(
+  to, username, reservationId, date, slotStart, slotEnd, partySize
+) {
+  validateBookingEmailArgs(to, username, reservationId, partySize);
+
+  const subject = `Booking Cancelled #${reservationId}`;
+  const detailsHtml = `
+    <div style="font-size: 14px; font-weight: bold; margin-bottom: 12px; width: 100%; max-width: 340px;">
+      Booking reference: <span style="font-size: 16px;">#${reservationId}</span>
+    </div>
+    ${detailsCardHtml([
+      ["📅", "Date", date],
+      ["⏰", "Time", `${slotStart} – ${slotEnd}`],
+      ["👥", "Party size", `${partySize} people`],
+    ])}`;
+
+  const html = emailShellHtml({
+    title: "Your Reservation Has Been Cancelled",
+    username,
+    introduction: "Your reservation at the Mountain Hut has been cancelled by our staff. Here are the details of the cancelled booking:",
+    detailsHtml,
+    closing: "If you believe this was a mistake, please contact the Mountain Hut team.",
+    footer: "This is an automated reservation cancellation email.",
+  });
+
+  return await sendEmail(to, subject, html);
 }
 
 /**

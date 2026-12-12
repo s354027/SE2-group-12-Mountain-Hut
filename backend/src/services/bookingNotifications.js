@@ -1,5 +1,5 @@
 import { models } from '../db/index.js';
-import { sendBookingConfirmation, sendBookingModification } from './emailService.js';
+import { sendBookingConfirmation, sendBookingModification, sendBookingCancellation } from './emailService.js';
 
 function formatDateForEmail(isoDate) {
   const [year, month, day] = isoDate.split('-');
@@ -23,9 +23,11 @@ function addMinutesToTime(time, minutesToAdd) {
  * Meant to be called after the booking and its assigned tables are persisted.
  *
  * @param {number} bookingId
+ * @param {Function} sendEmail
+ * @param {Array} extraArgs Extra arguments appended after the shared booking details (e.g. modifiedByStaff).
  * @returns {Promise<boolean>} true if the email was sent, false if it was skipped (e.g. no email on file)
  */
-async function notifyBooking(bookingId, sendEmail) {
+async function notifyBooking(bookingId, sendEmail, extraArgs = []) {
   const { Booking, User, Slot } = models;
 
   const booking = await Booking.findByPk(bookingId, {
@@ -67,7 +69,8 @@ async function notifyBooking(bookingId, sendEmail) {
     slotStart,
     addMinutesToTime(slotStart, slot.duration),
     booking.numberOfPeople,
-    requirements.length > 0 ? requirements.join(", ") : null
+    requirements.length > 0 ? requirements.join(", ") : null,
+    ...extraArgs
   );
 }
 
@@ -75,6 +78,14 @@ export function notifyBookingConfirmed(bookingId) {
   return notifyBooking(bookingId, sendBookingConfirmation);
 }
 
-export function notifyBookingModified(bookingId) {
-  return notifyBooking(bookingId, sendBookingModification);
+export function notifyBookingModified(bookingId, modifiedByStaff = false) {
+  return notifyBooking(bookingId, sendBookingModification, [modifiedByStaff]);
+}
+
+/**
+ * Notifies the hiker that staff cancelled their booking (MH-15/MH-198).
+ * Cancellation is staff-only in this app, so there is only one email.
+ */
+export function notifyBookingCancelled(bookingId) {
+  return notifyBooking(bookingId, sendBookingCancellation);
 }

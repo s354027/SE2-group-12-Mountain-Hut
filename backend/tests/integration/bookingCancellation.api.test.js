@@ -8,6 +8,7 @@ import { join } from 'node:path';
 // nodemailer's own timeout, well past the test's timeout.
 vi.mock('../../src/services/emailService.js', () => ({
   sendBookingConfirmation: vi.fn().mockResolvedValue(true),
+  sendBookingCancellation: vi.fn().mockResolvedValue(true),
   verifyTransporter: vi.fn()
 }));
 
@@ -193,6 +194,16 @@ describe('MH-08 PATCH /api/hikers/:id/bookings/:bookingId/cancel - integration',
         status: 'CANCELLED'
       });
       expect((await models.Booking.findByPk(booking.id)).status).toBe('CANCELLED');
+    });
+
+    it('does not send the "cancelled by the hut" email when the hiker cancels their own booking (MH-198)', async () => {
+      const { sendBookingCancellation } = await import('../../src/services/emailService.js');
+      sendBookingCancellation.mockClear();
+
+      const result = await cancel(await login(owner));
+
+      expect(result.status).toBe(200);
+      expect(sendBookingCancellation).not.toHaveBeenCalled();
     });
 
     it('cancels a pending booking', async () => {

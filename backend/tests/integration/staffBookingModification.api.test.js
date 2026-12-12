@@ -20,6 +20,8 @@ vi.mock('../../src/services/emailService.js', () => ({
   verifyTransporter: vi.fn()
 }));
 
+const { sendBookingModification } = await import('../../src/services/emailService.js');
+
 let testApp;
 let models;
 let baseUrl;
@@ -85,6 +87,19 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
       0
     );
     expect(totalAllocated).toBe(5);
+
+    // MH-198: the hiker is notified of the staff-made change.
+    expect(sendBookingModification).toHaveBeenCalledWith(
+      hiker.email,
+      `${hiker.firstName} ${hiker.lastName}`,
+      created.id,
+      '20/08/2030',
+      '12:00',
+      '13:30',
+      5,
+      null,
+      true,
+    );
   });
 
   it('lets an employee change allergy and dietary requirements without moving tables', async () => {
