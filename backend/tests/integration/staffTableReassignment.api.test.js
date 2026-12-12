@@ -20,6 +20,8 @@ vi.mock('../../src/services/emailService.js', () => ({
   verifyTransporter: vi.fn()
 }));
 
+const { sendBookingModification } = await import('../../src/services/emailService.js');
+
 let testApp;
 let models;
 let baseUrl;
@@ -89,6 +91,18 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
         expect.objectContaining({ tableNumber: 1, allocatedSeats: 2 }),
         expect.objectContaining({ tableNumber: 2, allocatedSeats: 1 })
       ])
+    );
+    // MH-198: the hiker is notified of the staff-made change.
+    expect(sendBookingModification).toHaveBeenCalledWith(
+      hiker.email,
+      `${hiker.firstName} ${hiker.lastName}`,
+      created.id,
+      '20/08/2030',
+      '12:00',
+      '13:30',
+      3,
+      null,
+      true,
     );
   });
 

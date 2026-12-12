@@ -7,8 +7,11 @@ vi.mock('../../src/services/bookingService.js', () => {
   }
   return { cancelBooking: mocks.cancelBooking, createBookingForHiker: vi.fn(), createBookingByStaff: vi.fn(), modifyBookingForHiker: vi.fn(), BookingError };
 });
+const notificationMocks = vi.hoisted(() => ({ notifyBookingCancelled: vi.fn() }));
 vi.mock('../../src/services/bookingNotifications.js', () => ({
-  notifyBookingConfirmed: vi.fn(), notifyBookingModified: vi.fn()
+  notifyBookingConfirmed: vi.fn(),
+  notifyBookingModified: vi.fn(),
+  notifyBookingCancelled: notificationMocks.notifyBookingCancelled
 }));
 
 import { cancelBooking } from '../../src/controllers/bookingController.js';
@@ -39,12 +42,29 @@ describe('MH-83 cancelBooking controller', () => {
     expect(mocks.cancelBooking).not.toHaveBeenCalled();
   });
 
-  it('passes the booking ID to the service for a warden', async () => {
+  it('passes the booking ID to the service for a warden and notifies the hiker', async () => {
     const booking = { id: 12, status: 'CANCELLED' };
     mocks.cancelBooking.mockResolvedValue(booking);
+    notificationMocks.notifyBookingCancelled.mockResolvedValue(true);
     const res = response();
     await cancelBooking(request(), res);
     expect(mocks.cancelBooking).toHaveBeenCalledWith({ bookingId: 12, hikerId: undefined });
+    expect(notificationMocks.notifyBookingCancelled).toHaveBeenCalledWith(booking.id);
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith(booking);
+  });
+
+  it('returns the cancelled booking even when the notification fails', async () => {
+    const booking = { id: 12, status: 'CANCELLED' };
+    const notificationError = new Error('SMTP unavailable');
+    mocks.cancelBooking.mockResolvedValue(booking);
+    notificationMocks.notifyBookingCancelled.mockRejectedValue(notificationError);
+    const res = response();
+    await cancelBooking(request(), res);
+    expect(console.error).toHaveBeenCalledWith(
+      'Booking cancellation notification failed:',
+      notificationError
+    );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(booking);
   });
@@ -54,6 +74,13 @@ describe('MH-83 cancelBooking controller', () => {
     const res = response();
     await cancelBooking(request('12', 'HIKER', 7), res);
     expect(mocks.cancelBooking).toHaveBeenCalledWith({ bookingId: 12, hikerId: 7 });
+  });
+
+  it('does not notify the hiker when they cancel their own booking (MH-198)', async () => {
+    mocks.cancelBooking.mockResolvedValue({ id: 12, status: 'CANCELLED' });
+    const res = response();
+    await cancelBooking(request('12', 'HIKER', 7), res);
+    expect(notificationMocks.notifyBookingCancelled).not.toHaveBeenCalled();
   });
 
   it.each([

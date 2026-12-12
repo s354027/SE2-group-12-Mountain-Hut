@@ -1718,6 +1718,7 @@ describe("modifyBookingByStaff", () => {
         allergyFlag: true,
         allergyDescription: "Peanut allergy",
         dietaryRequirements: [{ allergies: false, description: "Vegetarian" }],
+        modifiedByStaffAt: expect.any(Date),
       },
       { transaction: expect.anything() },
     );
@@ -2020,6 +2021,10 @@ describe("reassignBookingTables", () => {
         { bookingId: 21, tableId: 2, allocatedSeats: 1 },
       ],
       expect.objectContaining({ validate: true }),
+    );
+    expect(booking.update).toHaveBeenCalledWith(
+      { modifiedByStaffAt: expect.any(Date) },
+      { transaction: expect.anything() },
     );
   });
 });

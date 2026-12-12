@@ -13,6 +13,7 @@ vi.mock("nodemailer", () => ({
 }));
 
 import {
+  sendBookingCancellation,
   sendBookingConfirmation,
   sendBookingModification,
   sendPasswordResetEmail,
@@ -100,6 +101,62 @@ describe("emailService", () => {
     expect(sendMail.mock.calls[0][0].html).toContain("updated details");
     expect(sendMail.mock.calls[0][0].html).toContain("3 people");
     expect(sendMail.mock.calls[0][0].html).toContain("Window seat");
+  });
+
+  it("mentions staff in the update email when the change was made by staff (MH-198)", async () => {
+    sendMail.mockResolvedValue({ messageId: "message-123" });
+
+    await sendBookingModification(
+      "hiker@example.com",
+      "John Doe",
+      42,
+      "01/06/2024",
+      "10:00",
+      "11:00",
+      3,
+      "Window seat",
+      true,
+    );
+
+    expect(sendMail.mock.calls[0][0].html).toContain("Our staff has updated your reservation");
+  });
+
+  it("sends a booking cancellation email with the booking details (MH-198)", async () => {
+    sendMail.mockResolvedValue({ messageId: "message-123" });
+
+    await expect(
+      sendBookingCancellation(
+        "hiker@example.com",
+        "John Doe",
+        42,
+        "01/06/2024",
+        "10:00",
+        "11:00",
+        2,
+      ),
+    ).resolves.toBe(true);
+
+    expect(sendMail).toHaveBeenCalledWith({
+      from: "<noreply@mountainhut.it>",
+      to: "hiker@example.com",
+      subject: "Booking Cancelled #42",
+      html: expect.stringContaining("Your Reservation Has Been Cancelled"),
+    });
+    expect(sendMail.mock.calls[0][0].html).toContain("cancelled by our staff");
+    expect(sendMail.mock.calls[0][0].html).toContain("John Doe");
+    expect(sendMail.mock.calls[0][0].html).toContain("01/06/2024");
+    expect(sendMail.mock.calls[0][0].html).toContain("10:00 – 11:00");
+    expect(sendMail.mock.calls[0][0].html).toContain("2 people");
+  });
+
+  it.each([
+    ["recipient", ["", "John Doe", 42, "01/06/2024", "10:00", "11:00", 2]],
+    ["username", ["hiker@example.com", "", 42, "01/06/2024", "10:00", "11:00", 2]],
+    ["reservation ID", ["hiker@example.com", "John Doe", 1.5, "01/06/2024", "10:00", "11:00", 2]],
+    ["party size", ["hiker@example.com", "John Doe", 42, "01/06/2024", "10:00", "11:00", 0]],
+  ])("rejects an invalid %s in the cancellation email", async (_field, args) => {
+    await expect(sendBookingCancellation(...args)).rejects.toThrow(TypeError);
+    expect(sendMail).not.toHaveBeenCalled();
   });
 
   it("returns false when sending the email fails", async () => {

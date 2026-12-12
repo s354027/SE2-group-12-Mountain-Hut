@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { notifyBookingConfirmed, notifyBookingModified } from "../../src/services/bookingNotifications.js";
+import { notifyBookingConfirmed, notifyBookingModified, notifyBookingCancelled } from "../../src/services/bookingNotifications.js";
 
-const { findByPk, sendBookingConfirmation, sendBookingModification } = vi.hoisted(() => ({
+const { findByPk, sendBookingConfirmation, sendBookingModification, sendBookingCancellation } = vi.hoisted(() => ({
   findByPk: vi.fn(),
   sendBookingConfirmation: vi.fn(),
   sendBookingModification: vi.fn(),
+  sendBookingCancellation: vi.fn(),
 }));
 
 vi.mock("../../src/db/index.js", () => ({
@@ -16,6 +17,7 @@ vi.mock("../../src/db/index.js", () => ({
 vi.mock("../../src/services/emailService.js", () => ({
   sendBookingConfirmation,
   sendBookingModification,
+  sendBookingCancellation,
 }));
 
 describe("sendBookingNotification", () => {
@@ -23,6 +25,7 @@ describe("sendBookingNotification", () => {
     vi.clearAllMocks();
     sendBookingConfirmation.mockResolvedValue(true);
     sendBookingModification.mockResolvedValue(true);
+    sendBookingCancellation.mockResolvedValue(true);
   });
 
   it("throws when the booking is not found", async () => {
@@ -165,7 +168,72 @@ describe("sendBookingNotification", () => {
       "11:00",
       3,
       null,
+      false,
     );
     expect(sendBookingConfirmation).not.toHaveBeenCalled();
+  });
+
+  it("flags the update email as staff-made when notified by staff (MH-198)", async () => {
+    const bookingId = 1;
+    findByPk.mockResolvedValueOnce({
+      id: bookingId,
+      hiker: { email: "test@test.local", firstName: "John", lastName: "Doe" },
+      slot: { date: "2024-06-01", startTime: "10:00:00", duration: 60 },
+      numberOfPeople: 3,
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+    });
+
+    await expect(notifyBookingModified(bookingId, true)).resolves.toBe(true);
+    expect(sendBookingModification).toHaveBeenCalledWith(
+      "test@test.local",
+      "John Doe",
+      bookingId,
+      "01/06/2024",
+      "10:00",
+      "11:00",
+      3,
+      null,
+      true,
+    );
+  });
+
+  it("sends cancelled bookings through the cancellation email (MH-198)", async () => {
+    const bookingId = 1;
+    findByPk.mockResolvedValueOnce({
+      id: bookingId,
+      hiker: { email: "test@test.local", firstName: "John", lastName: "Doe" },
+      slot: { date: "2024-06-01", startTime: "10:00:00", duration: 60 },
+      numberOfPeople: 2,
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+    });
+
+    await expect(notifyBookingCancelled(bookingId)).resolves.toBe(true);
+    expect(sendBookingCancellation).toHaveBeenCalledWith(
+      "test@test.local",
+      "John Doe",
+      bookingId,
+      "01/06/2024",
+      "10:00",
+      "11:00",
+      2,
+      null,
+    );
+    expect(sendBookingConfirmation).not.toHaveBeenCalled();
+    expect(sendBookingModification).not.toHaveBeenCalled();
+  });
+
+  it("skips the cancellation email when the hiker has no email on file (MH-198)", async () => {
+    const bookingId = 1;
+    findByPk.mockResolvedValueOnce({
+      id: bookingId,
+      hiker: { email: null },
+    });
+
+    await expect(notifyBookingCancelled(bookingId)).resolves.toBe(false);
+    expect(sendBookingCancellation).not.toHaveBeenCalled();
   });
 });
