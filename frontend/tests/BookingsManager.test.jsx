@@ -76,10 +76,309 @@ test("defaults to today and the first open slot while keeping closed slots visib
   expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
   expect(screen.getByText("Contains allergies")).toBeInTheDocument();
   expect(screen.getByText("Table 4 (2 seats), Table 5 (1 seats)")).toBeInTheDocument();
-  expect(screen.getByText("Allergies")).toBeInTheDocument();
+  expect(screen.getByText("Party requirements")).toBeInTheDocument();
+  expect(screen.getByText("Allergy")).toBeInTheDocument();
   expect(screen.getByText("Peanuts")).toBeInTheDocument();
-  expect(screen.getByText("Dietary requirements")).toBeInTheDocument();
+  expect(screen.getByText("Diet")).toBeInTheDocument();
   expect(screen.getByText("Vegetarian")).toBeInTheDocument();
+});
+
+test("keeps modify actions visible but disabled after the slot has started", async () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const pastDate = [
+    yesterday.getFullYear(),
+    String(yesterday.getMonth() + 1).padStart(2, "0"),
+    String(yesterday.getDate()).padStart(2, "0"),
+  ].join("-");
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url) => {
+      if (url === `/api/slots?date=${today()}`) {
+        return jsonResponse(200, [
+          {
+            id: 20,
+            date: pastDate,
+            startTime: "12:00:00",
+            duration: 90,
+            meal: "LUNCH",
+            status: "OPEN",
+          },
+        ]);
+      }
+      if (url === `/api/bookings/staff?date=${today()}&slotId=20`) {
+        return jsonResponse(200, bookings);
+      }
+      return jsonResponse(404, { error: "Not found" });
+    }),
+  );
+
+  renderBookingsManager();
+
+  const modifyButton = await screen.findByRole("button", {
+    name: "Modify booking for Ada Lovelace",
+  });
+  const reassignButton = screen.getByRole("button", {
+    name: "Reassign tables for Ada Lovelace",
+  });
+
+  expect(modifyButton).toBeDisabled();
+  expect(reassignButton).toBeDisabled();
+  expect(modifyButton).toHaveAttribute(
+    "title",
+    "This reservation can no longer be modified because the slot has started.",
+  );
+});
+
+test("edits party size and requirements while tables are reallocated automatically", async () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const futureDate = [
+    tomorrow.getFullYear(),
+    String(tomorrow.getMonth() + 1).padStart(2, "0"),
+    String(tomorrow.getDate()).padStart(2, "0"),
+  ].join("-");
+  const futureSlot = {
+    id: 12,
+    date: futureDate,
+    startTime: "12:00:00",
+    duration: 90,
+    meal: "LUNCH",
+    status: "OPEN",
+    totalCapacity: 8,
+    tables: [
+      { id: 101, tableNumber: 4, seats: 4 },
+      { id: 102, tableNumber: 5, seats: 4 },
+    ],
+  };
+  const futureBooking = {
+    ...bookings[0],
+    tables: [
+      { id: 101, tableNumber: 4, seats: 4, allocatedSeats: 2 },
+      { id: 102, tableNumber: 5, seats: 4, allocatedSeats: 1 },
+    ],
+  };
+
+  fetch.mockImplementation((url, options = {}) => {
+    if (url === `/api/slots?date=${today()}`) {
+      return jsonResponse(200, slots);
+    }
+    if (url === `/api/bookings/staff?date=${today()}&slotId=10`) {
+      return jsonResponse(200, bookings);
+    }
+    if (url === `/api/slots?date=${futureDate}`) {
+      return jsonResponse(200, [futureSlot]);
+    }
+    if (url === `/api/bookings/staff?date=${futureDate}&slotId=12`) {
+      return jsonResponse(200, [futureBooking]);
+    }
+    if (url === "/api/bookings/30/staff" && options.method === "PATCH") {
+      return jsonResponse(200, {
+        ...futureBooking,
+        numberOfPeople: 4,
+        dietaryRequirements: [
+          ...futureBooking.dietaryRequirements,
+          { allergies: true, description: "Shellfish" },
+        ],
+        tables: [
+          { id: 101, tableNumber: 4, seats: 4, allocatedSeats: 4 },
+        ],
+      });
+    }
+    return jsonResponse(404, { error: "Not found" });
+  });
+
+  renderBookingsManager();
+  await screen.findByText("Ada Lovelace");
+  fireEvent.change(screen.getByLabelText("Date"), {
+    target: { value: futureDate },
+  });
+  await screen.findByText("Ada Lovelace");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Modify booking for Ada Lovelace" }),
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Modify booking" });
+  expect(within(dialog).getByLabelText("Number of people")).toHaveValue(3);
+
+  fireEvent.change(within(dialog).getByLabelText("Number of people"), {
+    target: { value: "4" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add requirement" }));
+  fireEvent.change(within(dialog).getByLabelText("Requirement description"), {
+    target: { value: "Shellfish" },
+  });
+  fireEvent.click(within(dialog).getByLabelText("This is an allergy"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add requirement" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+  await waitFor(() => {
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/bookings/30/staff",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(fetch).not.toHaveBeenCalledWith(
+      "/api/bookings/30/tables",
+      expect.anything(),
+    );
+    expect(screen.queryByRole("dialog", { name: "Modify booking" })).toBeNull();
+  });
+  expect(screen.getByText("4 guests")).toBeInTheDocument();
+  expect(screen.getByText("Table 4 (4 seats)")).toBeInTheDocument();
+});
+
+test("reassigns table seats without changing the party size", async () => {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const futureDate = [
+    tomorrow.getFullYear(),
+    String(tomorrow.getMonth() + 1).padStart(2, "0"),
+    String(tomorrow.getDate()).padStart(2, "0"),
+  ].join("-");
+  const futureSlot = {
+    id: 13,
+    date: futureDate,
+    startTime: "12:00:00",
+    duration: 90,
+    meal: "LUNCH",
+    status: "OPEN",
+    totalCapacity: 8,
+    tables: [
+      { id: 101, tableNumber: 4, seats: 4 },
+      { id: 102, tableNumber: 5, seats: 4 },
+      { id: 103, tableNumber: 6, seats: 2 },
+    ],
+  };
+  const futureBooking = {
+    ...bookings[0],
+    tables: [
+      { id: 101, tableNumber: 4, seats: 4, allocatedSeats: 2 },
+      { id: 102, tableNumber: 5, seats: 4, allocatedSeats: 1 },
+    ],
+  };
+  const reassignedBooking = {
+    ...futureBooking,
+    tables: [
+      { id: 101, tableNumber: 4, seats: 4, allocatedSeats: 1 },
+      { id: 102, tableNumber: 5, seats: 4, allocatedSeats: 2 },
+    ],
+  };
+
+  fetch.mockImplementation((url, options = {}) => {
+    if (url === `/api/slots?date=${today()}`) {
+      return jsonResponse(200, slots);
+    }
+    if (url === `/api/bookings/staff?date=${today()}&slotId=10`) {
+      return jsonResponse(200, bookings);
+    }
+    if (url === `/api/slots?date=${futureDate}`) {
+      return jsonResponse(200, [futureSlot]);
+    }
+    if (url === `/api/bookings/staff?date=${futureDate}&slotId=13`) {
+      return jsonResponse(200, [futureBooking]);
+    }
+    if (url === `/api/slots/occupancy?from=${futureDate}&to=${futureDate}`) {
+      return jsonResponse(200, [
+        {
+          id: 13,
+          tables: [
+            {
+              id: 101,
+              tableNumber: 4,
+              totalSeats: 4,
+              bookedSeats: 2,
+              remainingSeats: 2,
+            },
+            {
+              id: 102,
+              tableNumber: 5,
+              totalSeats: 4,
+              bookedSeats: 1,
+              remainingSeats: 3,
+            },
+            {
+              id: 103,
+              tableNumber: 6,
+              totalSeats: 2,
+              bookedSeats: 2,
+              remainingSeats: 0,
+            },
+          ],
+        },
+      ]);
+    }
+    if (url === "/api/bookings/30/tables" && options.method === "PUT") {
+      return jsonResponse(200, reassignedBooking);
+    }
+    return jsonResponse(404, { error: "Not found" });
+  });
+
+  renderBookingsManager();
+  await screen.findByText("Ada Lovelace");
+  fireEvent.change(screen.getByLabelText("Date"), {
+    target: { value: futureDate },
+  });
+  await screen.findByText("Ada Lovelace");
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Reassign tables for Ada Lovelace",
+    }),
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Reassign tables" });
+  expect(within(dialog).getByText(/3 guests/)).toBeInTheDocument();
+  expect(await within(dialog).findByText("2 seats available")).toBeInTheDocument();
+  expect(within(dialog).getByText("3 seats available")).toBeInTheDocument();
+  expect(within(dialog).getByText("0 seats available")).toBeInTheDocument();
+  expect(
+    within(dialog).getByLabelText("Seats assigned to table 4"),
+  ).toHaveAttribute("max", "4");
+  expect(
+    await within(dialog).findByLabelText("Seats assigned to table 6"),
+  ).toBeDisabled();
+  expect(
+    await within(dialog).findByLabelText("Seats assigned to table 4"),
+  ).toHaveValue(2);
+  expect(fetch).toHaveBeenCalledWith(
+    `/api/slots/occupancy?from=${futureDate}&to=${futureDate}`,
+    expect.objectContaining({ method: "GET" }),
+  );
+  fireEvent.change(
+    within(dialog).getByLabelText("Seats assigned to table 4"),
+    { target: { value: "1" } },
+  );
+  fireEvent.change(
+    within(dialog).getByLabelText("Seats assigned to table 5"),
+    { target: { value: "2" } },
+  );
+  expect(within(dialog).getByText("3 seats available")).toBeInTheDocument();
+  expect(within(dialog).getByText("2 seats available")).toBeInTheDocument();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Save table assignment" }),
+  );
+
+  await waitFor(() => {
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/bookings/30/tables",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          tables: [
+            { tableId: 101, allocatedSeats: 1 },
+            { tableId: 102, allocatedSeats: 2 },
+          ],
+        }),
+      }),
+    );
+    expect(screen.queryByRole("dialog", { name: "Reassign tables" })).toBeNull();
+  });
+  expect(screen.getByText("3 guests")).toBeInTheDocument();
+  expect(screen.getByText("Table 4 (1 seats), Table 5 (2 seats)")).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalledWith(
+    "/api/bookings/30/staff",
+    expect.anything(),
+  );
 });
 
 test("reloads slots and reservations when the date changes", async () => {

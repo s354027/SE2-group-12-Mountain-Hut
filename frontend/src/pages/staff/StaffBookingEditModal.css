@@ -1,0 +1,184 @@
+.staff-booking-edit-modal .modal-dialog {
+  max-width: 760px;
+  margin: 1rem auto;
+  padding: 0 12px;
+}
+
+.staff-booking-edit-modal .modal-content {
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--alpine-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(20, 45, 32, 0.24);
+}
+
+.staff-booking-edit-modal .modal-header {
+  align-items: flex-start;
+  padding: 20px 24px 14px;
+}
+
+.staff-booking-edit-modal .modal-title,
+.staff-booking-edit-section h3 {
+  color: var(--alpine-deep);
+}
+
+.staff-booking-edit-summary {
+  margin-top: 5px;
+  color: var(--alpine-muted);
+  font-size: 0.9rem;
+}
+
+.staff-booking-edit-modal form {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.staff-booking-edit-body {
+  display: grid;
+  gap: 20px;
+  overflow-y: auto;
+}
+
+.staff-booking-edit-section {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--alpine-line);
+}
+
+.staff-booking-edit-section:last-of-type {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.staff-booking-edit-section h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.staff-booking-edit-section > label {
+  display: grid;
+  gap: 7px;
+  color: var(--alpine-deep);
+  font-weight: 600;
+}
+
+.staff-booking-edit-section .form-control {
+  min-height: 42px;
+  border-color: #cbd8cf;
+}
+
+.staff-booking-edit-hint {
+  margin: 0;
+  color: var(--alpine-muted);
+  font-size: 0.88rem;
+}
+
+.staff-booking-edit-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.staff-booking-edit-section-heading > div {
+  display: grid;
+  gap: 5px;
+}
+
+.staff-booking-edit-requirement-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--alpine-line);
+  border-radius: 10px;
+  background: #f8faf7;
+}
+
+.staff-booking-edit-requirement-form > label:first-child {
+  display: grid;
+  gap: 6px;
+  color: var(--alpine-deep);
+  font-weight: 600;
+}
+
+.staff-booking-edit-requirement-form textarea {
+  resize: vertical;
+}
+
+.staff-booking-edit-allergy-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--alpine-deep);
+}
+
+.staff-booking-edit-requirement-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.staff-booking-edit-modal .btn.staff-booking-edit-add-button,
+.staff-booking-edit-modal .btn.staff-booking-edit-save-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--alpine-forest);
+  color: #fff;
+  background: var(--alpine-forest);
+  font-weight: 700;
+}
+
+.staff-booking-edit-modal
+  .btn.staff-booking-edit-add-button:hover:not(:disabled),
+.staff-booking-edit-modal
+  .btn.staff-booking-edit-save-button:hover:not(:disabled) {
+  border-color: var(--alpine-deep);
+  color: #fff;
+  background: var(--alpine-deep);
+}
+
+.staff-booking-edit-modal .btn.staff-booking-edit-add-button:disabled,
+.staff-booking-edit-modal .btn.staff-booking-edit-save-button:disabled {
+  border-color: #cbdcc9;
+  color: var(--alpine-muted);
+  background: #e6efe5;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.staff-booking-edit-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e6b8b7;
+  border-radius: 8px;
+  color: #8d2927;
+  background: #fff4f3;
+}
+
+.staff-booking-edit-footer {
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px 20px;
+}
+
+@media (max-width: 600px) {
+  .staff-booking-edit-modal .modal-dialog {
+    margin: 0.5rem auto;
+    padding: 0 8px;
+  }
+
+  .staff-booking-edit-modal .modal-content {
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .staff-booking-edit-modal .modal-header,
+  .staff-booking-edit-footer {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}

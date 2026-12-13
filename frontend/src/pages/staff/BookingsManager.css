@@ -267,7 +267,9 @@
 .staff-booking-card-heading h2 {
   margin: 6px 0 0;
   color: var(--alpine-deep);
-  font: 500 1.4rem Georgia, serif;
+  font:
+    500 1.4rem Georgia,
+    serif;
 }
 
 .staff-booking-contact {
@@ -300,6 +302,56 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.staff-booking-card-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.staff-booking-card .staff-booking-edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--alpine-forest);
+  border-radius: 8px;
+  color: #fff;
+  background: var(--alpine-forest);
+  font-size: 0.88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.staff-booking-card .staff-booking-edit-button:not(:disabled):hover,
+.staff-booking-card .staff-booking-edit-button:not(:disabled):focus-visible {
+  border-color: var(--alpine-deep);
+  color: #fff;
+  background: var(--alpine-deep);
+}
+
+.staff-booking-card .staff-booking-edit-button:disabled {
+  border-color: var(--alpine-deep);
+  color: #fff;
+  background: var(--alpine-deep);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.staff-bookings-card-actions-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.staff-booking-edit-button:focus-visible {
+  outline: 3px solid rgba(24, 56, 45, 0.28);
+  outline-offset: 2px;
 }
 
 .staff-booking-allergy-badge {
@@ -349,6 +401,32 @@
   color: var(--alpine-deep);
 }
 
+.staff-booking-details .party-requirements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.staff-booking-details .party-requirement {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  max-width: 100%;
+  padding: 4px 0;
+}
+
+.staff-booking-details .party-requirement + .party-requirement {
+  border-top: 0;
+}
+
+.staff-booking-details .party-requirement-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 @media (max-width: 560px) {
   .staff-bookings-page {
     padding-right: 16px;
@@ -381,6 +459,15 @@
 
   .staff-booking-party {
     justify-self: start;
+  }
+
+  .staff-booking-card-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .staff-bookings-card-actions-footer {
+    justify-content: flex-start;
   }
 
   .staff-booking-badges {
