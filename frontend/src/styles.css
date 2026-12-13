@@ -168,14 +168,16 @@ body {
   min-height: 40vh;
 }
 .hiker-booking-card {
-  padding: 20px;
-  border: 1px solid #dfe6e1;
-  border-radius: 12px;
-  background: #fff;
+  padding: 22px 24px;
+  border: 1px solid var(--alpine-line);
+  border-left: 6px solid #165b37;
+  border-radius: 14px;
+  background: #fffefa;
 }
 .hiker-booking-card[data-status="CANCELLED"],
 .hiker-booking-card[data-status="CANCELED"] {
   border-color: #d2d8d4;
+  border-left-color: #aab5ae;
   background: #f2f4f2;
 }
 .hiker-booking-card[data-status="CANCELLED"] .hiker-booking-card-heading h2,
@@ -186,30 +188,61 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 16px;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--alpine-line);
 }
 .hiker-booking-card-heading h2 {
-  margin: 0;
+  margin: 6px 0 0;
   color: var(--alpine-deep);
-  font-size: 1.25rem;
+  font: 500 1.4rem Georgia, serif;
 }
 .hiker-booking-card-heading p {
   margin: 6px 0 0;
-  color: #66736d;
+  color: var(--alpine-muted);
+  font-size: 0.9rem;
+}
+.hiker-booking-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .hiker-booking-status {
-  color: #66736d;
-  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e8eee8;
+  color: var(--alpine-deep);
+  font-size: 0.84rem;
   font-weight: 700;
   text-transform: capitalize;
 }
 .hiker-booking-status[data-status="CANCELLED"],
 .hiker-booking-status[data-status="CANCELED"] {
-  color: #66736d;
+  background: #e4e8e4;
+  color: #65746b;
+}
+.hiker-booking-modified-by-staff {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--alpine-line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--alpine-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.hiker-booking-modified-by-staff i {
+  color: var(--alpine-clay);
 }
 .hiker-booking-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .hiker-booking-card .booking-modify-button {
@@ -234,20 +267,44 @@ body {
 }
 .hiker-booking-details {
   display: grid;
-  gap: 10px;
-  margin: 18px 0;
+  gap: 12px;
+  margin: 12px 0;
 }
 .hiker-booking-details div {
   display: grid;
-  grid-template-columns: minmax(130px, 0.35fr) 1fr;
-  gap: 12px;
+  grid-template-columns: 1fr;
+  gap: 4px;
 }
 .hiker-booking-details dt {
-  color: #66736d;
-  font-weight: 600;
+  color: var(--alpine-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
 }
 .hiker-booking-details dd {
   margin: 0;
+  color: var(--alpine-deep);
+}
+.hiker-booking-details .party-requirements {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 14px;
+  margin: 0;
+}
+.hiker-booking-details .party-requirement {
+  flex: 0 1 auto;
+  justify-content: flex-start;
+  max-width: 100%;
+  padding: 4px 0;
+}
+.hiker-booking-details .party-requirement + .party-requirement {
+  border-top: 0;
+}
+.hiker-booking-details .party-requirement-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .hiker-booking-edit {
   display: grid;
@@ -832,6 +889,16 @@ body {
   }
   .hiker-bookings h1 {
     font-size: 1.65rem;
+  }
+  .hiker-booking-card {
+    padding: 20px;
+  }
+  .hiker-booking-card-heading {
+    display: grid;
+  }
+  .hiker-booking-badges,
+  .hiker-booking-actions {
+    justify-content: flex-start;
   }
 }
 
