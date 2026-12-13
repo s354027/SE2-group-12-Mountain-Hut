@@ -10,6 +10,7 @@ import { definePasswordResetToken } from './PasswordResetToken.js';
 import { defineHike } from './Hike.js';
 import { defineHikePartyMember } from './HikePartyMember.js';
 import { defineHikeAlert } from './HikeAlert.js';
+import { defineHikeEmailDelivery } from './HikeEmailDelivery.js';
 
 export function initModels(sequelize) {
     const User = defineUser(sequelize);
@@ -23,6 +24,7 @@ export function initModels(sequelize) {
     const Hike = defineHike(sequelize);
     const HikePartyMember = defineHikePartyMember(sequelize);
     const HikeAlert = defineHikeAlert(sequelize);
+    const HikeEmailDelivery = defineHikeEmailDelivery(sequelize);
 
     // Hiker 1:N Booking
     User.hasMany(Booking, {
@@ -160,6 +162,7 @@ export function initModels(sequelize) {
         PasswordResetToken,
         Hike,
         HikePartyMember,
-        HikeAlert
+        HikeAlert,
+        HikeEmailDelivery
     };
 }

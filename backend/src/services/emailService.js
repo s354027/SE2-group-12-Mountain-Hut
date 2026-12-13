@@ -274,3 +274,99 @@ export const sendPasswordResetEmail = async (to, username, resetLink) => {
   `;
   return await sendEmail(to, subject, html);
 };
+
+// Escape user-provided values before inserting them into HTML emails.
+function escapeHtml(value) {
+  const entities = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  };
+
+  return String(value).replace(
+    /[&<>"']/g,
+    char => entities[char]
+  );
+}
+
+// Format hike dates using the mountain hut's local timezone.
+function formatHikeDate(date) {
+  return new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Rome'
+  }).format(new Date(date));
+}
+
+/**
+ * Notifies a warden that a hiker has not returned
+ * within the expected time (MH-24).
+ */
+export async function sendOverdueHikeEmail(
+  to,
+  wardenName,
+  hikeId,
+  hikerName,
+  destination,
+  expectedReturn,
+  level
+) {
+  const subject = `Missing hiker alert #${hikeId} - ${level}h overdue`;
+
+  const detailsHtml = detailsCardHtml([
+    ['👤', 'Hiker', escapeHtml(hikerName)],
+    ['🏔️', 'Destination', escapeHtml(destination)],
+    ['📅', 'Expected return', formatHikeDate(expectedReturn)],
+    ['⚠️', 'Alert threshold', `${level} hours overdue`]
+  ]);
+
+  const html = emailShellHtml({
+    title: 'Missing hiker alert',
+    username: escapeHtml(wardenName),
+    introduction:
+      'A hiker has not confirmed their safe arrival and has reached an overdue alert threshold.',
+    detailsHtml,
+    closing:
+      'Please assess the situation and initiate the appropriate safety procedure.',
+    footer: 'This is an automated hiking safety notification.'
+  });
+
+  return sendEmail(to, subject, html);
+}
+
+/**
+ * Notifies a previously alerted warden that
+ * the missing hiker has confirmed their safe arrival.
+ */
+export async function sendHikerReturnedEmail(
+  to,
+  wardenName,
+  hikeId,
+  hikerName,
+  destination,
+  expectedReturn
+) {
+  const subject = `Hiker returned safely #${hikeId}`;
+
+  const detailsHtml = detailsCardHtml([
+    ['👤', 'Hiker', escapeHtml(hikerName)],
+    ['🏔️', 'Destination', escapeHtml(destination)],
+    ['📅', 'Expected return', formatHikeDate(expectedReturn)],
+    ['✅', 'Status', 'Safe arrival confirmed']
+  ]);
+
+  const html = emailShellHtml({
+    title: 'Hiker returned safely',
+    username: escapeHtml(wardenName),
+    introduction:
+      'A previously reported missing hiker has confirmed their safe arrival.',
+    detailsHtml,
+    closing:
+      'The emergency notification process for this hike has been stopped.',
+    footer: 'This is an automated hiking safety notification.'
+  });
+
+  return sendEmail(to, subject, html);
+}
