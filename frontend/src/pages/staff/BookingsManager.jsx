@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client.js";
+import RequirementsList from "../../components/RequirementsList.jsx";
+import StaffBookingEditModal from "./StaffBookingEditModal.jsx";
+import StaffBookingTablesModal from "./StaffBookingTablesModal.jsx";
 import "./BookingsManager.css";
 
 const BOOKINGS_PER_PAGE = 5;
@@ -16,6 +19,18 @@ function localDate() {
 
 function formatTime(value) {
   return String(value ?? "").slice(0, 5) || "Time unavailable";
+}
+
+function isSlotStarted(slot) {
+  if (!slot?.date || !slot?.startTime) return true;
+
+  const startTime = String(slot.startTime).match(/^(\d{1,2}):(\d{2})/);
+  if (!startTime) return true;
+
+  const start = new Date(
+    `${String(slot.date).slice(0, 10)}T${startTime[1].padStart(2, "0")}:${startTime[2]}:00`,
+  );
+  return Number.isNaN(start.getTime()) || start.getTime() <= Date.now();
 }
 
 function formatSlotRange(slot) {
@@ -52,9 +67,7 @@ function formatDate(value) {
 }
 
 function mealIcon(value) {
-  return String(value).toUpperCase() === "DINNER"
-    ? "bi-moon-stars"
-    : "bi-sun";
+  return String(value).toUpperCase() === "DINNER" ? "bi-moon-stars" : "bi-sun";
 }
 
 function getHikerName(booking) {
@@ -68,23 +81,6 @@ function getTableLabel(table) {
   return seats == null
     ? `Table ${table.tableNumber}`
     : `Table ${table.tableNumber} (${seats} seats)`;
-}
-
-function getDietaryGroups(booking) {
-  const requirements = Array.isArray(booking.dietaryRequirements)
-    ? booking.dietaryRequirements
-    : [];
-
-  return {
-    allergies: requirements
-      .filter((requirement) => requirement.allergies)
-      .map((requirement) => requirement.description)
-      .filter(Boolean),
-    dietary: requirements
-      .filter((requirement) => !requirement.allergies)
-      .map((requirement) => requirement.description)
-      .filter(Boolean),
-  };
 }
 
 function slotLabel(slot) {
@@ -105,6 +101,12 @@ export default function BookingsManager() {
   const [slotsError, setSlotsError] = useState("");
   const [bookingsError, setBookingsError] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [editingBookingId, setEditingBookingId] = useState(null);
+  const [reassigningBookingId, setReassigningBookingId] = useState(null);
+  const [slotOccupancy, setSlotOccupancy] = useState(null);
+  const [occupancyLoading, setOccupancyLoading] = useState(false);
+  const [occupancyError, setOccupancyError] = useState("");
+  const [occupancyRetryCount, setOccupancyRetryCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -128,7 +130,9 @@ export default function BookingsManager() {
         if (!active) return;
 
         setSlots(sortedSlots);
-        const firstOpenSlot = sortedSlots.find((slot) => slot.status === "OPEN");
+        const firstOpenSlot = sortedSlots.find(
+          (slot) => slot.status === "OPEN",
+        );
         setSelectedSlotId(firstOpenSlot ? String(firstOpenSlot.id) : "");
       } catch (requestError) {
         if (active) {
@@ -191,12 +195,82 @@ export default function BookingsManager() {
     () => slots.find((slot) => String(slot.id) === selectedSlotId),
     [selectedSlotId, slots],
   );
+
+  useEffect(() => {
+    if (!reassigningBookingId || !selectedSlot) {
+      setSlotOccupancy(null);
+      setOccupancyLoading(false);
+      setOccupancyError("");
+      return undefined;
+    }
+
+    let active = true;
+    const slotDate = String(selectedSlot.date ?? "").slice(0, 10);
+    setSlotOccupancy(null);
+    setOccupancyLoading(true);
+    setOccupancyError("");
+
+    async function loadSlotOccupancy() {
+      try {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDate)) {
+          throw new Error("The selected slot has no valid date.");
+        }
+
+        const params = new URLSearchParams({ from: slotDate, to: slotDate });
+        const result = await api.get(`/slots/occupancy?${params}`);
+        if (!Array.isArray(result)) {
+          throw new Error("Unexpected response while loading table occupancy.");
+        }
+
+        const occupancy = result.find(
+          (slot) => Number(slot.id) === Number(selectedSlot.id),
+        );
+        if (!occupancy) {
+          throw new Error("Occupancy was not found for the selected slot.");
+        }
+
+        if (active) setSlotOccupancy(occupancy);
+      } catch (requestError) {
+        if (active) {
+          setOccupancyError(
+            requestError.message || "Could not load table occupancy.",
+          );
+        }
+      } finally {
+        if (active) setOccupancyLoading(false);
+      }
+    }
+
+    void loadSlotOccupancy();
+    return () => {
+      active = false;
+    };
+  }, [occupancyRetryCount, reassigningBookingId, selectedSlot]);
+
+  function openTableReassignment(bookingId) {
+    setSlotOccupancy(null);
+    setOccupancyLoading(true);
+    setOccupancyError("");
+    setReassigningBookingId(bookingId);
+  }
+
+  function retrySlotOccupancy() {
+    setOccupancyRetryCount((count) => count + 1);
+  }
+
   const pageCount = Math.ceil(bookings.length / BOOKINGS_PER_PAGE);
   const pageNumber = Math.min(currentPage, Math.max(pageCount, 1));
   const pageBookings = bookings.slice(
     (pageNumber - 1) * BOOKINGS_PER_PAGE,
     pageNumber * BOOKINGS_PER_PAGE,
   );
+  const editingBooking = bookings.find(
+    (booking) => booking.id === editingBookingId,
+  );
+  const reassigningBooking = bookings.find(
+    (booking) => booking.id === reassigningBookingId,
+  );
+  const canEditBookings = !isSlotStarted(selectedSlot);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -214,13 +288,19 @@ export default function BookingsManager() {
           <h1>Manage reservations</h1>
           <p>Choose a date and slot to review its active reservations.</p>
         </div>
-        <Link className="btn btn-primary staff-bookings-create-link" to="/staff/bookings/new">
+        <Link
+          className="btn btn-primary staff-bookings-create-link"
+          to="/staff/bookings/new"
+        >
           <i className="bi bi-plus-lg" aria-hidden="true" />
           Create booking
         </Link>
       </header>
 
-      <form className="staff-bookings-filter" onSubmit={(event) => event.preventDefault()}>
+      <form
+        className="staff-bookings-filter"
+        onSubmit={(event) => event.preventDefault()}
+      >
         <label htmlFor="staff-bookings-date">
           Date
           <input
@@ -228,7 +308,11 @@ export default function BookingsManager() {
             type="date"
             required
             value={date}
-            onChange={(event) => setDate(event.target.value)}
+            onChange={(event) => {
+              setEditingBookingId(null);
+              setReassigningBookingId(null);
+              setDate(event.target.value);
+            }}
           />
         </label>
 
@@ -237,7 +321,11 @@ export default function BookingsManager() {
           <select
             id="staff-bookings-slot"
             value={selectedSlotId}
-            onChange={(event) => setSelectedSlotId(event.target.value)}
+            onChange={(event) => {
+              setEditingBookingId(null);
+              setReassigningBookingId(null);
+              setSelectedSlotId(event.target.value);
+            }}
             disabled={slotsLoading || slots.length === 0}
           >
             <option value="" disabled>
@@ -261,7 +349,10 @@ export default function BookingsManager() {
       </form>
 
       {slotsError && (
-        <p className="staff-bookings-message staff-bookings-error mt-3" role="alert">
+        <p
+          className="staff-bookings-message staff-bookings-error mt-3"
+          role="alert"
+        >
           {slotsError}
         </p>
       )}
@@ -275,17 +366,25 @@ export default function BookingsManager() {
       {!slotsLoading &&
         !slotsError &&
         slots.length > 0 &&
-      !slots.some((slot) => slot.status === "OPEN") && (
+        !slots.some((slot) => slot.status === "OPEN") && (
           <p className="staff-bookings-message mt-3" role="status">
             No open slots are available for this date.
           </p>
         )}
 
       {selectedSlot && (
-        <section className="staff-bookings-results" aria-label="Selected slot reservations">
+        <section
+          className="staff-bookings-results"
+          aria-label="Selected slot reservations"
+        >
           <div className="staff-bookings-results-heading">
-            <div className="staff-bookings-slot-summary" aria-label="Selected slot">
-              <span className="staff-bookings-summary-label me-2">Active reservations</span>
+            <div
+              className="staff-bookings-slot-summary"
+              aria-label="Selected slot"
+            >
+              <span className="staff-bookings-summary-label me-2">
+                Active reservations
+              </span>
               <span className="staff-bookings-summary-date">
                 <i className="bi bi-calendar3" aria-hidden="true" />
                 {formatDate(date)}
@@ -294,14 +393,20 @@ export default function BookingsManager() {
                 <i className="bi bi-clock" aria-hidden="true" />
                 {formatSlotRange(selectedSlot)}
               </span>
-              <span className={`staff-bookings-summary-meal staff-bookings-summary-meal--${String(selectedSlot.meal).toLowerCase()}`}>
-                <i className={`bi ${mealIcon(selectedSlot.meal)}`} aria-hidden="true" />
+              <span
+                className={`staff-bookings-summary-meal staff-bookings-summary-meal--${String(selectedSlot.meal).toLowerCase()}`}
+              >
+                <i
+                  className={`bi ${mealIcon(selectedSlot.meal)}`}
+                  aria-hidden="true"
+                />
                 {formatMeal(selectedSlot.meal)}
               </span>
             </div>
             {!bookingsLoading && !bookingsError && (
               <span className="staff-bookings-count">
-                {bookings.length} {bookings.length === 1 ? "reservation" : "reservations"}
+                {bookings.length}{" "}
+                {bookings.length === 1 ? "reservation" : "reservations"}
               </span>
             )}
           </div>
@@ -311,7 +416,10 @@ export default function BookingsManager() {
               Loading reservations...
             </p>
           ) : bookingsError ? (
-            <p className="staff-bookings-message staff-bookings-error" role="alert">
+            <p
+              className="staff-bookings-message staff-bookings-error"
+              role="alert"
+            >
               {bookingsError}
             </p>
           ) : bookings.length === 0 ? (
@@ -321,8 +429,16 @@ export default function BookingsManager() {
           ) : (
             <ul className="staff-bookings-list">
               {pageBookings.map((booking) => {
-                const dietaryGroups = getDietaryGroups(booking);
-                const hasAllergies = dietaryGroups.allergies.length > 0;
+                const partyRequirements = Array.isArray(
+                  booking.dietaryRequirements,
+                )
+                  ? booking.dietaryRequirements.filter(
+                      (requirement) => requirement?.description,
+                    )
+                  : [];
+                const hasAllergies = partyRequirements.some(
+                  (requirement) => requirement.allergies,
+                );
 
                 return (
                   <li key={booking.id}>
@@ -337,30 +453,43 @@ export default function BookingsManager() {
                             <div className="staff-booking-contact">
                               {booking.hiker.email && (
                                 <a href={`mailto:${booking.hiker.email}`}>
-                                  <i className="bi bi-envelope" aria-hidden="true" />
+                                  <i
+                                    className="bi bi-envelope"
+                                    aria-hidden="true"
+                                  />
                                   {booking.hiker.email}
                                 </a>
                               )}
                               {booking.hiker.phone && (
                                 <a href={`tel:${booking.hiker.phone}`}>
-                                  <i className="bi bi-telephone" aria-hidden="true" />
+                                  <i
+                                    className="bi bi-telephone"
+                                    aria-hidden="true"
+                                  />
                                   {booking.hiker.phone}
                                 </a>
                               )}
                             </div>
                           )}
                         </div>
-                        <div className="staff-booking-badges">
-                          {hasAllergies && (
-                            <span className="staff-booking-allergy-badge">
-                              <i className="bi bi-exclamation-triangle-fill" aria-hidden="true" />
-                              Contains allergies
+                        <div className="staff-booking-card-actions">
+                          <div className="staff-booking-badges">
+                            {hasAllergies && (
+                              <span className="staff-booking-allergy-badge">
+                                <i
+                                  className="bi bi-exclamation-triangle-fill"
+                                  aria-hidden="true"
+                                />
+                                Contains allergies
+                              </span>
+                            )}
+                            <span className="staff-booking-party">
+                              {booking.numberOfPeople}{" "}
+                              {booking.numberOfPeople === 1
+                                ? "guest"
+                                : "guests"}
                             </span>
-                          )}
-                          <span className="staff-booking-party">
-                            {booking.numberOfPeople}{" "}
-                            {booking.numberOfPeople === 1 ? "guest" : "guests"}
-                          </span>
+                          </div>
                         </div>
                       </header>
 
@@ -373,19 +502,55 @@ export default function BookingsManager() {
                               : "Not assigned"}
                           </dd>
                         </div>
-                        {hasAllergies && (
+                        {partyRequirements.length > 0 && (
                           <div>
-                            <dt>Allergies</dt>
-                            <dd>{dietaryGroups.allergies.join(", ")}</dd>
-                          </div>
-                        )}
-                        {dietaryGroups.dietary.length > 0 && (
-                          <div>
-                            <dt>Dietary requirements</dt>
-                            <dd>{dietaryGroups.dietary.join(", ")}</dd>
+                            <dt>Party requirements</dt>
+                            <dd>
+                              <RequirementsList
+                                partyRequirements={partyRequirements}
+                              />
+                            </dd>
                           </div>
                         )}
                       </dl>
+                      <div className="staff-bookings-card-actions-footer">
+                        <button
+                          type="button"
+                          className="btn staff-booking-edit-button"
+                          onClick={() => {
+                            setReassigningBookingId(null);
+                            setEditingBookingId(booking.id);
+                          }}
+                          aria-label={`Modify booking for ${getHikerName(booking)}`}
+                          disabled={!canEditBookings}
+                          title={
+                            canEditBookings
+                              ? undefined
+                              : "This reservation can no longer be modified because the slot has started."
+                          }
+                        >
+                          <i className="bi bi-pencil" aria-hidden="true" />
+                          <span>Modify booking</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn staff-booking-edit-button"
+                          onClick={() => {
+                            setEditingBookingId(null);
+                            openTableReassignment(booking.id);
+                          }}
+                          aria-label={`Reassign tables for ${getHikerName(booking)}`}
+                          disabled={!canEditBookings}
+                          title={
+                            canEditBookings
+                              ? undefined
+                              : "This reservation can no longer be modified because the slot has started."
+                          }
+                        >
+                          <i className="bi bi-grid" aria-hidden="true" />
+                          <span>Reassign tables</span>
+                        </button>
+                      </div>
                     </article>
                   </li>
                 );
@@ -393,9 +558,14 @@ export default function BookingsManager() {
             </ul>
           )}
           {pageCount > 1 && (
-            <nav className="staff-bookings-pagination" aria-label="Reservations pages">
+            <nav
+              className="staff-bookings-pagination"
+              aria-label="Reservations pages"
+            >
               <ul className="pagination justify-content-end">
-                <li className={`page-item${pageNumber === 1 ? " disabled" : ""}`}>
+                <li
+                  className={`page-item${pageNumber === 1 ? " disabled" : ""}`}
+                >
                   <button
                     className="page-link"
                     type="button"
@@ -411,7 +581,10 @@ export default function BookingsManager() {
                   const isCurrentPage = page === pageNumber;
 
                   return (
-                    <li className={`page-item${isCurrentPage ? " active" : ""}`} key={page}>
+                    <li
+                      className={`page-item${isCurrentPage ? " active" : ""}`}
+                      key={page}
+                    >
                       <button
                         className="page-link"
                         type="button"
@@ -423,7 +596,9 @@ export default function BookingsManager() {
                     </li>
                   );
                 })}
-                <li className={`page-item${pageNumber === pageCount ? " disabled" : ""}`}>
+                <li
+                  className={`page-item${pageNumber === pageCount ? " disabled" : ""}`}
+                >
                   <button
                     className="page-link"
                     type="button"
@@ -438,6 +613,41 @@ export default function BookingsManager() {
             </nav>
           )}
         </section>
+      )}
+      {editingBooking && selectedSlot && (
+        <StaffBookingEditModal
+          booking={editingBooking}
+          slot={selectedSlot}
+          onClose={() => setEditingBookingId(null)}
+          onBookingUpdated={(updatedBooking) => {
+            setBookings((current) =>
+              current.map((booking) =>
+                booking.id === updatedBooking.id
+                  ? { ...booking, ...updatedBooking }
+                  : booking,
+              ),
+            );
+          }}
+        />
+      )}
+      {reassigningBooking && selectedSlot && (
+        <StaffBookingTablesModal
+          booking={reassigningBooking}
+          occupancy={slotOccupancy}
+          occupancyLoading={occupancyLoading}
+          occupancyError={occupancyError}
+          onRetryOccupancy={retrySlotOccupancy}
+          onClose={() => setReassigningBookingId(null)}
+          onBookingUpdated={(updatedBooking) => {
+            setBookings((current) =>
+              current.map((booking) =>
+                booking.id === updatedBooking.id
+                  ? { ...booking, ...updatedBooking }
+                  : booking,
+              ),
+            );
+          }}
+        />
       )}
     </section>
   );
