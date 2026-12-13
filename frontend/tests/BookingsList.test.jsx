@@ -40,6 +40,31 @@ describe("BookingsList booking edit modal", () => {
     vi.clearAllMocks();
   });
 
+  it("shows party requirements with allergy and diet badges from the array", () => {
+    render(
+      <BookingsList
+        bookings={[
+          {
+            ...booking,
+            allergyDescription: "Legacy allergy value",
+            dietaryRequirements: [
+              { description: "Peanuts", allergies: true },
+              { description: "Vegetarian", allergies: false },
+            ],
+          },
+        ]}
+        onBookingUpdated={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Party requirements")).toBeInTheDocument();
+    expect(screen.getByText("Allergy")).toBeInTheDocument();
+    expect(screen.getByText("Diet")).toBeInTheDocument();
+    expect(screen.getByText("Peanuts")).toBeInTheDocument();
+    expect(screen.getByText("Vegetarian")).toBeInTheDocument();
+    expect(screen.queryByText("Legacy allergy value")).not.toBeInTheDocument();
+  });
+
   it("opens as a two-step modal and makes no requests for an unchanged booking", async () => {
     render(<BookingsList bookings={[booking]} onBookingUpdated={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Modify booking" }));
