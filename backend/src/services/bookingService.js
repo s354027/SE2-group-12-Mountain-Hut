@@ -1196,6 +1196,7 @@ export async function getHikerBookings(id, { upcomingOnly = false } = {}) {
       allergyFlag: value.allergyFlag,
       allergyDescription: value.allergyDescription,
       dietaryRequirements: value.dietaryRequirements ?? [],
+      modifiedByStaffAt: value.modifiedByStaffAt,
       slot: value.slot
         ? {
             id: value.slot.id,
