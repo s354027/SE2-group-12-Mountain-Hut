@@ -158,6 +158,7 @@ describe("getHikerBookings", () => {
           dietaryRequirements: [
             { description: "Vegetarian", allergies: false },
           ],
+          modifiedByStaffAt: "2099-11-22T13:45:00.000Z",
           slot: {
             id: 10,
             date: "2099-11-23",
@@ -192,6 +193,7 @@ describe("getHikerBookings", () => {
         allergyFlag: true,
         allergyDescription: "Peanuts",
         dietaryRequirements: [{ description: "Vegetarian", allergies: false }],
+        modifiedByStaffAt: "2099-11-22T13:45:00.000Z",
         slot: {
           id: 10,
           date: "2099-11-23",
