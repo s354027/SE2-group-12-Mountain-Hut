@@ -31,7 +31,7 @@ npm run db:seed
 
 ### Local Email Server
 
-The application uses Mailpit to handle emails during local development, including booking confirmations and password recovery.
+The application uses Mailpit to handle emails during local development, including booking confirmations, password recovery and hiking safety notifications.
 
 From the repository root:
 
@@ -129,6 +129,7 @@ The backend exposes REST API endpoints grouped by functionality under the `/api`
 | `/api/bookings` | Reservation creation, modification and cancellation |
 | `/api/hikers` | Hiker search and personal reservation management |
 | `/api/hikes` | Hike registration, personal hike retrieval, active hike monitoring and safe arrival confirmation |
+| `/api/hike-alerts` | Staff notifications for overdue hikes and confirmed safe arrivals |
 | `/api/slots` | Meal slot management, table configuration copying and weekly schedule repetition |
 | `/api/tables` | Dining table management |
 | `/api/menus` | Menu creation, retrieval, modification, deletion and access to previous menus |
@@ -175,6 +176,34 @@ Hikers can register planned excursions, retrieve their personal hikes and confir
 Staff members can monitor ongoing hikes, including their destinations, routes, intermediate passage points and expected return times.
 
 Hike registrations are validated to prevent invalid dates and overlapping ongoing hikes belonging to the same hiker.
+
+### Hiking Safety Alerts (MH-24)
+
+| Method | Endpoint | Authorized roles |
+|---|---|---|
+| GET | `/api/hike-alerts` | EMPLOYEE, WARDEN |
+| PATCH | `/api/hike-alerts/:id/ack` | EMPLOYEE, WARDEN |
+
+The `GET` endpoint returns a JSON array of notifications not yet dismissed in the current staff session. Each notification includes the hike ID, hiker details, destination and expected return time.
+
+- `OVERDUE`: one notification per generated alert level (2 to 6 hours overdue), with an ID such as `overdue-1`, a numeric `level` and a `createdAt` timestamp.
+- `RETURNED`: one resolution notification per previously alerted hike after safe arrival, with an ID such as `returned-1`. The `level` and `createdAt` fields are `null`.
+
+Returned hikes no longer expose overdue notifications. Cancelled hikes do not expose notifications.
+
+The `PATCH` endpoint dismisses the notification identified by its string ID and requires no request body. It returns `204 No Content` on success, `400 Bad Request` for an invalid ID, or `404 Not Found` if the notification is not available. Both endpoints require an authenticated staff session (`401` for unauthenticated requests and `403` for unauthorized roles).
+
+Acknowledgement is session-scoped, not a persistent confirmation of reading or a resolution of the emergency. It does not affect other staff sessions, alert generation or email delivery. Previously dismissed notifications may reappear after logout or session expiration.
+
+#### Overdue Detection and Email Notifications
+
+The scheduler starts with the HTTP server, runs an initial check immediately and schedules subsequent checks 60 seconds after each completed cycle. It is disabled when `NODE_ENV=test`.
+
+Only ongoing hikes are eligible for overdue alerts. Alerts are generated at 2, 3, 4, 5 and 6 hours after the expected return time, with a maximum of five alerts per hike. Missing levels are recovered on later checks without duplicating stored alerts.
+
+Overdue emails are sent to wardens. Successful SMTP submissions are recorded per hike, warden and event, allowing failed submissions to be retried on later checks while avoiding repeated recorded deliveries. Once safe arrival is confirmed, overdue notifications stop and a return email is sent to wardens with a recorded overdue email submission. The return email is processed during a subsequent scheduler cycle.
+
+Email delivery is not guaranteed to be exactly once: an interruption between SMTP acceptance and persistence of the delivery record may cause a repeated email. This mechanism assumes a single scheduler instance.
 
 ## Database & Migrations
 
