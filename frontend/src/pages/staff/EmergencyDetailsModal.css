@@ -1,0 +1,220 @@
+/* MH-166: warden-only emergency details of a hike (MH-25) */
+.emergency-details-modal .modal-dialog {
+  max-width: 760px;
+  margin: 1rem auto;
+  padding: 0 12px;
+}
+
+.emergency-details-modal .modal-content {
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--alpine-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(20, 45, 32, 0.24);
+}
+
+.emergency-details-modal .modal-header {
+  align-items: flex-start;
+  padding: 20px 24px 14px;
+}
+
+.emergency-details-modal .modal-title,
+.emergency-details-section h3 {
+  color: var(--alpine-deep);
+}
+
+.emergency-details-eyebrow {
+  color: var(--alpine-clay);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.emergency-details-body {
+  display: grid;
+  gap: 18px;
+  overflow-y: auto;
+}
+
+.emergency-details-message {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0;
+  color: var(--alpine-muted);
+}
+
+.emergency-details-error {
+  margin: 0;
+  color: #8f1d1d;
+}
+
+.emergency-details-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+.emergency-details-status--overdue {
+  background: #fde5e5;
+  color: #8f1d1d;
+}
+
+.emergency-details-status--ok,
+.emergency-details-status--returned {
+  background: #e5f3e8;
+  color: #165b37;
+}
+
+.emergency-details-status--cancelled {
+  background: #f0eee6;
+  color: var(--alpine-ink);
+}
+
+.emergency-details-status--ok i,
+.emergency-details-status--returned i,
+.emergency-details-status--cancelled i {
+  display: none;
+}
+
+.emergency-details-generated {
+  margin-left: auto;
+  font-size: 0.82rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.emergency-details-section {
+  display: grid;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--alpine-line);
+}
+
+.emergency-details-section:last-of-type {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.emergency-details-section h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.emergency-details-section dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.emergency-details-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 180px) 1fr;
+  gap: 12px;
+}
+
+.emergency-details-row dt {
+  color: var(--alpine-muted);
+  font-weight: 600;
+}
+
+.emergency-details-row dd {
+  margin: 0;
+  color: var(--alpine-ink);
+  overflow-wrap: anywhere;
+}
+
+.emergency-details-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  color: var(--alpine-ink);
+}
+
+.emergency-details-hint {
+  margin: 0;
+  color: var(--alpine-muted);
+  font-size: 0.9rem;
+}
+
+.emergency-details-footer {
+  gap: 8px;
+}
+
+.emergency-details-feedback {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.emergency-details-feedback--success {
+  color: #165b37;
+}
+
+.emergency-details-feedback--error {
+  color: #8f1d1d;
+}
+
+.emergency-details-copy {
+  background: var(--alpine-forest);
+  color: #fff;
+}
+
+.emergency-details-copy:hover,
+.emergency-details-copy:focus-visible {
+  background: var(--alpine-deep);
+  color: #fff;
+}
+
+@media (max-width: 560px) {
+  .emergency-details-row {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* Print only the emergency summary, without the page underneath. */
+@media print {
+  body.emergency-printing * {
+    visibility: hidden;
+  }
+
+  body.emergency-printing .emergency-details-modal,
+  body.emergency-printing .emergency-details-modal * {
+    visibility: visible;
+  }
+
+  body.emergency-printing .emergency-details-backdrop,
+  body.emergency-printing .emergency-details-modal .btn-close,
+  body.emergency-printing .emergency-details-footer {
+    display: none !important;
+  }
+
+  body.emergency-printing .emergency-details-modal {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    overflow: visible;
+  }
+
+  body.emergency-printing .emergency-details-modal .modal-dialog {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    transform: none;
+  }
+
+  body.emergency-printing .emergency-details-modal .modal-content {
+    max-height: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body.emergency-printing .emergency-details-body {
+    overflow: visible;
+  }
+}

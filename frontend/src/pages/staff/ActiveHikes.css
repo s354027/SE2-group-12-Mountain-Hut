@@ -386,3 +386,34 @@
   margin-top: 10px;
   padding-top: 10px;
 }
+
+/* MH-166: warden access to the emergency details of a hike (MH-25) */
+.active-hike-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.active-hike-emergency-button {
+  padding: 7px 14px;
+  border: 1px solid var(--hike-overdue-foreground);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--hike-overdue-foreground);
+  font-weight: 700;
+}
+
+.active-hike-emergency-button:hover,
+.active-hike-emergency-button--urgent {
+  background: var(--hike-overdue-foreground);
+  color: #fff;
+}
+
+.active-hike-emergency-button--urgent:hover {
+  background: #6f1515;
+}
+
+.active-hike-emergency-button:focus-visible {
+  outline: 3px solid rgba(143, 29, 29, 0.35);
+  outline-offset: 2px;
+}

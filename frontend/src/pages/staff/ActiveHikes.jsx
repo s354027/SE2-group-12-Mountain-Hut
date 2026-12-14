@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { api } from "../../api/client.js";
 import { HikePartySummary } from "../../components/HikeParty.jsx";
+import { useAuth } from "../../auth/AuthContext.jsx";
+import EmergencyDetailsModal from "./EmergencyDetailsModal.jsx";
 import { fadeInUpOnMount, staggerContainerOnMount, staggerCard } from "../../motionPresets.js";
 import "./ActiveHikes.css";
 
@@ -107,6 +109,10 @@ export default function ActiveHikes() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [now, setNow] = useState(() => Date.now());
+  // MH-166: hike whose emergency details are open (warden only, MH-25).
+  const [emergencyHike, setEmergencyHike] = useState(null);
+  const { user } = useAuth() ?? {};
+  const isWarden = user?.role === "WARDEN";
 
   useEffect(() => {
     let isMounted = true;
@@ -332,6 +338,25 @@ export default function ActiveHikes() {
 
                         {/* MH-23: who is taking part in the hike */}
                         <HikePartySummary hike={hike} className="active-hike-party" />
+
+                        {/* MH-25: emergency details for rescue services */}
+                        {isWarden && (
+                          <div className="active-hike-actions">
+                            <button
+                              type="button"
+                              className={`active-hike-emergency-button${status.key === "overdue" ? " active-hike-emergency-button--urgent" : ""}`}
+                              onClick={() =>
+                                setEmergencyHike({
+                                  id: hike.id,
+                                  hikerName: getHikerName(hike.hiker),
+                                })
+                              }
+                            >
+                              <i className="bi bi-life-preserver" aria-hidden="true" />{" "}
+                              Emergency details
+                            </button>
+                          </div>
+                        )}
                       </motion.article>
                     </li>
                   );
@@ -395,6 +420,14 @@ export default function ActiveHikes() {
             </>
           )}
         </>
+      )}
+
+      {isWarden && emergencyHike && (
+        <EmergencyDetailsModal
+          hikeId={emergencyHike.id}
+          hikerName={emergencyHike.hikerName}
+          onClose={() => setEmergencyHike(null)}
+        />
       )}
     </section>
   );
