@@ -2,6 +2,13 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import ActiveHikes from '../src/pages/staff/ActiveHikes.jsx';
 
+// MH-166: the role of the logged-in staff member decides whether the
+// "Emergency details" action is shown. No user by default.
+const auth = vi.hoisted(() => ({ user: null }));
+vi.mock('../src/auth/AuthContext.jsx', () => ({
+  useAuth: () => ({ user: auth.user }),
+}));
+
 function jsonResponse(status, data) {
   return Promise.resolve({
     ok: status >= 200 && status < 300,
@@ -11,6 +18,7 @@ function jsonResponse(status, data) {
 }
 
 afterEach(() => {
+  auth.user = null;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -906,4 +914,69 @@ test('shows the party of each active hike', async () => {
 
   const graceCard = screen.getByRole('heading', { name: 'Grace Hopper' }).closest('article');
   expect(within(graceCard).getByText('Not specified')).toBeInTheDocument();
+});
+
+// MH-25: emergency details reachable from Active hikes, warden only.
+
+const overdueHike = () => ({
+  id: 7,
+  hiker: { firstName: 'Ada', lastName: 'Lovelace' },
+  destination: 'Rifugio Gastaldi',
+  departureTime: new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString(),
+  expectedReturnTime: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
+});
+
+test('does not offer emergency details to employees', async () => {
+  auth.user = { id: 2, role: 'EMPLOYEE' };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [overdueHike()])));
+
+  render(<ActiveHikes />);
+
+  await screen.findByRole('heading', { name: 'Ada Lovelace' });
+  expect(
+    screen.queryByRole('button', { name: /emergency details/i }),
+  ).not.toBeInTheDocument();
+});
+
+test('lets the warden open the emergency details of a hike', async () => {
+  auth.user = { id: 3, role: 'WARDEN' };
+  const details = {
+    hikeId: 7,
+    status: 'ONGOING',
+    destination: 'Rifugio Gastaldi',
+    route: 'Via the Chiaretto lake',
+    waypoints: [],
+    departureTime: overdueHike().departureTime,
+    expectedReturnTime: overdueHike().expectedReturnTime,
+    isOverdue: true,
+    overdueMinutes: 180,
+    generatedAt: new Date().toISOString(),
+    hiker: { id: 1, firstName: 'Ada', lastName: 'Lovelace', phone: '+39 333 1234567' },
+    party: { partySize: null, members: [] },
+    alerts: [],
+  };
+  const fetchMock = vi.fn((url) =>
+    url === '/api/hikes/7/emergency'
+      ? jsonResponse(200, details)
+      : jsonResponse(200, [overdueHike()]),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<ActiveHikes />);
+
+  const button = await screen.findByRole('button', { name: /emergency details/i });
+  expect(button).toHaveClass('active-hike-emergency-button--urgent');
+  fireEvent.click(button);
+
+  const dialog = await screen.findByRole('dialog', {
+    name: 'Emergency details: Ada Lovelace',
+  });
+  expect(await within(dialog).findByText('Overdue by 3h')).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenCalledWith(
+    '/api/hikes/7/emergency',
+    expect.objectContaining({ credentials: 'include' }),
+  );
+
+  fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0]);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
