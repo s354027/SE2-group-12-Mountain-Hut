@@ -75,7 +75,22 @@ export function validateParty(body) {
   return { partySize, members };
 }
 
-export function createHikeController({ Hike, User, HikePartyMember, sequelize }) {
+const MINUTE_MS = 60 * 1000;
+
+/**
+ * Minutes elapsed since the expected return time of a hike that has not been
+ * closed yet (MH-25). Returned and cancelled hikes are never overdue.
+ */
+export function computeOverdueMinutes(hike, now = new Date()) {
+  if (hike.status !== 'ONGOING') return 0;
+
+  const expectedReturn = new Date(hike.expectedReturnTime).getTime();
+  const elapsed = now.getTime() - expectedReturn;
+
+  return elapsed > 0 ? Math.floor(elapsed / MINUTE_MS) : 0;
+}
+
+export function createHikeController({ Hike, User, HikePartyMember, HikeAlert, sequelize }) {
   // Party members listed with the hike, in the order they were entered (MH-23).
   const partyMembersInclude = {
     model: HikePartyMember,
@@ -427,5 +442,96 @@ export function createHikeController({ Hike, User, HikePartyMember, sequelize })
     }
   }
 
-  return { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike, updateHikeParty };
+  /**
+   * GET /api/hikes/:id/emergency
+   * Gathers everything the warden may need to pass on to rescue services
+   * about a (possibly overdue) hike (MH-162/MH-25): the hiker's contacts,
+   * notes and emergency contact, destination, route and intermediate points,
+   * departure and expected return, how long the hike is overdue, the party
+   * members (MH-23) and the history of overdue alerts (MH-24).
+   * Warden only.
+   */
+  async function getHikeEmergencyDetails(req, res) {
+    const id = Number(req.params.id);
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Invalid hike id' });
+    }
+
+    try {
+      const hike = await Hike.findByPk(id, {
+        include: [
+          {
+            model: User,
+            as: 'hiker',
+            attributes: ['id', 'firstName', 'lastName', 'email', 'phone', 'notes', 'emergencyContact']
+          },
+          partyMembersInclude,
+          {
+            model: HikeAlert,
+            as: 'alerts',
+            attributes: ['id', 'level', 'createdAt'],
+            required: false
+          }
+        ],
+        order: [
+          partyMembersOrder,
+          [{ model: HikeAlert, as: 'alerts' }, 'level', 'ASC']
+        ]
+      });
+
+      if (!hike) {
+        return res.status(404).json({ error: 'Hike not found' });
+      }
+
+      const now = new Date();
+      const overdueMinutes = computeOverdueMinutes(hike, now);
+      const hiker = hike.hiker;
+
+      res.set('Cache-Control', 'no-store');
+
+      return res.status(200).json({
+        hikeId: hike.id,
+        status: hike.status,
+        destination: hike.destination,
+        route: hike.route,
+        waypoints: hike.waypoints,
+        departureTime: hike.departureTime,
+        expectedReturnTime: hike.expectedReturnTime,
+        isOverdue: overdueMinutes > 0,
+        overdueMinutes,
+        generatedAt: now,
+        hiker: hiker
+          ? {
+            id: hiker.id,
+            firstName: hiker.firstName,
+            lastName: hiker.lastName,
+            email: hiker.email,
+            phone: hiker.phone,
+            notes: hiker.notes,
+            emergencyContact: hiker.emergencyContact
+          }
+          : null,
+        party: {
+          partySize: hike.partySize,
+          members: (hike.partyMembers ?? []).map(member => ({
+            id: member.id,
+            firstName: member.firstName,
+            lastName: member.lastName,
+            phone: member.phone
+          }))
+        },
+        alerts: (hike.alerts ?? []).map(alert => ({
+          id: alert.id,
+          level: alert.level,
+          createdAt: alert.createdAt
+        }))
+      });
+    } catch (err) {
+      console.error('Error fetching hike emergency details:', err);
+      return res.status(500).json({ error: 'Failed to retrieve emergency details' });
+    }
+  }
+
+  return { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike, updateHikeParty, getHikeEmergencyDetails };
 }
