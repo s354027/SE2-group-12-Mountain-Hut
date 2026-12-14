@@ -97,6 +97,9 @@ The backend supports the following environment variables:
 | `SMTP_HOST` | `localhost` | SMTP server hostname |
 | `SMTP_PORT` | `1025` | SMTP server port |
 | `SMTP_FROM` | `noreply@mountainhut.it` | Email sender address |
+| `SEED_HIKER_PASSWORD` | Development fallback | Demo hiker account password |
+| `SEED_EMPLOYEE_PASSWORD` | Development fallback | Demo employee account password |
+| `SEED_WARDEN_PASSWORD` | Development fallback | Demo warden account password |
 
 The default session secret is intended for local development only and must not be used in production.
 
@@ -286,6 +289,10 @@ The seed can be executed repeatedly, but it may reset demo account passwords and
 These credentials are intended for local development and demonstration purposes only.
 
 The SQLite database file is excluded from Git. Migration files must be committed so that every developer can reproduce the same database structure.
+
+Demo account passwords can be overridden using the `SEED_HIKER_PASSWORD`, `SEED_EMPLOYEE_PASSWORD` and `SEED_WARDEN_PASSWORD` environment variables.
+Default demo credentials are intended exclusively for local development, testing and demonstration purposes.
+When `NODE_ENV=production`, all three environment variables must be configured before running the seed script.
 
 ## Testing
 

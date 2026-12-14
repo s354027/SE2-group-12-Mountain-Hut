@@ -1,32 +1,61 @@
 import { models, sequelize } from '../src/db/index.js';
 import { hashPassword } from '../src/services/authService.js';
 
-const userDefinitions = [
-  {
-    firstName: 'Demo',
-    lastName: 'Hiker',
-    email: 'hiker.demo@mountainhut.local',
-    password: 'DemoHiker123',
-    phone: '+391234567890',
-    role: 'HIKER'
-  },
-  {
-    firstName: 'Demo',
-    lastName: 'Employee',
-    email: 'employee.demo@mountainhut.local',
-    password: 'DemoEmployee123',
-    phone: '+391234567891',
-    role: 'EMPLOYEE'
-  },
-  {
-    firstName: 'Demo',
-    lastName: 'Warden',
-    email: 'warden.demo@mountainhut.local',
-    password: 'DemoWarden123',
-    phone: '+391234567892',
-    role: 'WARDEN'
+/**
+ * Retrieves a seed password from the environment.
+ * Default demo credentials are only allowed outside production.
+ */
+function getSeedPassword(envName, devFallback) {
+  const configured = process.env[envName];
+
+  if (configured?.trim()) {
+    return configured;
   }
-];
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`${envName} must be configured in production`);
+  }
+
+  return devFallback;
+}
+
+function getUserDefinitions() {
+  return [
+    {
+      firstName: 'Demo',
+      lastName: 'Hiker',
+      email: 'hiker.demo@mountainhut.local',
+      password: getSeedPassword(
+        'SEED_HIKER_PASSWORD',
+        'DemoHiker123'
+      ),
+      phone: '+391234567890',
+      role: 'HIKER'
+    },
+    {
+      firstName: 'Demo',
+      lastName: 'Employee',
+      email: 'employee.demo@mountainhut.local',
+      password: getSeedPassword(
+        'SEED_EMPLOYEE_PASSWORD',
+        'DemoEmployee123'
+      ),
+      phone: '+391234567891',
+      role: 'EMPLOYEE'
+    },
+    {
+      firstName: 'Demo',
+      lastName: 'Warden',
+      email: 'warden.demo@mountainhut.local',
+      password: getSeedPassword(
+        'SEED_WARDEN_PASSWORD',
+        'DemoWarden123'
+      ),
+      phone: '+391234567892',
+      role: 'WARDEN'
+    }
+  ];
+}
 
 const tableDefinitions = [
   { tableNumber: 1, seats: 2 },
@@ -60,6 +89,7 @@ function getSeedDates(days) {
 }
 
 async function seed() {
+  const userDefinitions = getUserDefinitions();
   await sequelize.authenticate();
 
   /**
