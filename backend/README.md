@@ -170,12 +170,15 @@ The hiking management API supports the complete hiking activity workflow.
 | GET | `/api/hikes/mine` | HIKER |
 | GET | `/api/hikes/active` | EMPLOYEE, WARDEN |
 | PATCH | `/api/hikes/:id/close` | HIKER |
+| GET | `/api/hikes/:id/emergency` | WARDEN |
 
 Hikers can register planned excursions, retrieve their personal hikes and confirm their safe arrival.
 
 Staff members can monitor ongoing hikes, including their destinations, routes, intermediate passage points and expected return times.
 
 Hike registrations are validated to prevent invalid dates and overlapping ongoing hikes belonging to the same hiker.
+
+The warden can retrieve the emergency details of a hike: hiker contacts, notes and emergency contact, destination, route and intermediate points, departure and expected return times, time overdue, party members and the history of overdue alerts, so that they can be passed on to rescue services.
 
 ### Hiking Safety Alerts (MH-24)
 

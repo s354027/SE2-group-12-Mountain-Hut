@@ -4,9 +4,17 @@ import { requireRole } from '../middleware/requireRole.js';
 import { requirePasswordChanged } from '../middleware/requirePasswordChanged.js';
 import { createHikeController } from '../controllers/hikeController.js';
 
-export function createHikeRouter({ Hike, User, HikePartyMember, sequelize }) {
+export function createHikeRouter({ Hike, User, HikePartyMember, HikeAlert, sequelize }) {
   const router = Router();
-  const { getActiveHikes, createHike, getMyHikes, closeHike, cancelHike, updateHikeParty } = createHikeController({ Hike, User, HikePartyMember, sequelize });
+  const {
+    getActiveHikes,
+    createHike,
+    getMyHikes,
+    closeHike,
+    cancelHike,
+    updateHikeParty,
+    getHikeEmergencyDetails
+  } = createHikeController({ Hike, User, HikePartyMember, HikeAlert, sequelize });
 
   // Every hike route requires a logged-in user; the role checks below
   // narrow down which role can reach each one.
@@ -50,6 +58,14 @@ export function createHikeRouter({ Hike, User, HikePartyMember, sequelize }) {
    * the authenticated hiker's own hikes, until the hike starts (MH-23).
    */
   router.put('/:id/party', requireRole('HIKER'), requirePasswordChanged, updateHikeParty);
+
+  /**
+   * GET /api/hikes/:id/emergency
+   * Emergency details of a hike (hiker contacts, route, timing, time overdue,
+   * party members and alert history), to be passed on to rescue services
+   * (MH-162/MH-25). Warden only.
+   */
+  router.get('/:id/emergency', requireRole('WARDEN'), getHikeEmergencyDetails);
 
   return router;
 }
