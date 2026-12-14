@@ -33,6 +33,7 @@ export default function Layout() {
           {isStaff && <MotionNavLink {...navHover} to="/staff/slots">Manage slots</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/menus">Menus</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/bookings">Bookings</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/occupancy">Occupancy</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/hikes/active">Active hikes</MotionNavLink>}
           {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
         </nav>
