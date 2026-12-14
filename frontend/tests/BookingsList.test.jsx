@@ -65,6 +65,30 @@ describe("BookingsList booking edit modal", () => {
     expect(screen.queryByText("Legacy allergy value")).not.toBeInTheDocument();
   });
 
+  it("shows the staff-updated badge when the booking was modified by staff (MH-198/MH-200)", () => {
+    render(
+      <BookingsList
+        bookings={[{ ...booking, modifiedByStaffAt: "2099-11-20T10:00:00.000Z" }]}
+        onBookingUpdated={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Updated by the hut on .*2099/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the staff-updated badge when the booking was not modified by staff", () => {
+    render(
+      <BookingsList
+        bookings={[{ ...booking, modifiedByStaffAt: null }]}
+        onBookingUpdated={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Updated by the hut/)).not.toBeInTheDocument();
+  });
+
   it("opens as a two-step modal and makes no requests for an unchanged booking", async () => {
     render(<BookingsList bookings={[booking]} onBookingUpdated={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Modify booking" }));
