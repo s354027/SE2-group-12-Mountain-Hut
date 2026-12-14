@@ -1,5 +1,16 @@
 import { test, expect } from "./fixtures.js";
 
+const accounts = {
+  employee: {
+    email: "employee.demo@mountainhut.local",
+    password: "DemoEmployee123",
+  },
+  hiker: {
+    email: "hiker.demo@mountainhut.local",
+    password: "DemoHiker123",
+  },
+};
+
 function dateAfter(days) {
   const date = new Date();
   date.setDate(date.getDate() + days);
@@ -11,11 +22,7 @@ function dateAfter(days) {
   return `${year}-${month}-${day}`;
 }
 
-function tomorrowDate() {
-  return dateAfter(1);
-}
-
-async function loginAs(page, email, password) {
+async function loginAs(page, { email, password }) {
   const logoutButton = page.getByRole("button", { name: "Log out" });
   if (await logoutButton.isVisible()) {
     await logoutButton.click();
@@ -28,21 +35,13 @@ async function loginAs(page, email, password) {
   await expect(page).toHaveURL("/");
 }
 
-async function loginAsEmployee(page) {
-  await loginAs(page, "employee.demo@mountainhut.local", "DemoEmployee123");
-}
-
-async function loginAsHiker(page) {
-  await loginAs(page, "hiker.demo@mountainhut.local", "DemoHiker123");
-}
-
-async function findAvailableTable(page) {
+async function findAvailableTable(page, date) {
   await page.goto("/staff/bookings");
   await page.getByRole("link", { name: "Create booking" }).click();
   await expect(
     page.getByRole("heading", { name: "Reserve for a hiker" }),
   ).toBeVisible();
-  await page.getByLabel("Date").fill(tomorrowDate());
+  await page.getByLabel("Date").fill(date);
   await page.getByLabel("Arrival time").fill("12:00");
   await page.getByLabel("Number of people").selectOption("2");
   await page.getByRole("button", { name: "Check availability" }).click();
@@ -71,8 +70,7 @@ async function bookForHiker(page) {
   expect(response.status()).toBe(201);
 }
 
-async function findBooking(page) {
-  const date = tomorrowDate();
+async function findBooking(page, date) {
   const slotsResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
@@ -88,8 +86,8 @@ async function findBooking(page) {
   await slotSelect.selectOption({ label: "12:00 – 14:00" });
 }
 
-async function updateBooking(page) {
-  await findBooking(page);
+async function updateBooking(page, date) {
+  await findBooking(page, date);
   await page.getByRole("button", { name: "Modify booking" }).click();
   await expect(
     page.getByRole("dialog", { name: "Modify booking" }),
@@ -108,19 +106,21 @@ async function updateBooking(page) {
 test("hiker can see the update badge when staff modify a booking", async ({
   page,
 }) => {
-  await loginAsHiker(page);
+  const bookingDate = dateAfter(1);
+
+  await loginAs(page, accounts.hiker);
   await page.goto("/bookings");
   await expect(page.getByText("No upcoming bookings")).toBeVisible();
 
-  await loginAsEmployee(page);
-  await findAvailableTable(page);
+  await loginAs(page, accounts.employee);
+  await findAvailableTable(page, bookingDate);
 
   await bookForHiker(page);
   await page.getByRole("link", { name: "Back to bookings" }).click();
-  const response = await updateBooking(page);
+  const response = await updateBooking(page, bookingDate);
   expect(response.status()).toBe(200);
 
-  await loginAsHiker(page);
+  await loginAs(page, accounts.hiker);
   await page.goto("/bookings");
   await expect(page.getByText(/^Updated by the hut on /)).toBeVisible();
 });
