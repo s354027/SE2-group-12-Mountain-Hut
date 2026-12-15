@@ -13,6 +13,10 @@ const WARDEN = {
   role: "WARDEN"
 };
 
+const ALERT_POLL_INTERVAL_MS = Number(
+  import.meta.env.VITE_ALERT_POLL_INTERVAL_MS,
+);
+
 function response(data, status = 200) {
   return {
     ok: status >= 200 && status < 300,
@@ -70,7 +74,7 @@ describe("AlertsContext", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("polls alerts every minute", async () => {
+  it("polls alerts at the configured interval", async () => {
     vi.useFakeTimers();
     fetch
       .mockResolvedValueOnce(response([]))
@@ -87,7 +91,7 @@ describe("AlertsContext", () => {
     });
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(60 * 1000);
+      await vi.advanceTimersByTimeAsync(ALERT_POLL_INTERVAL_MS);
     });
 
     expect(result.current.alerts).toEqual([
@@ -140,13 +144,18 @@ describe("AlertsContext", () => {
       wrapper: wrapperFor(WARDEN)
     });
 
-    await waitFor(() => {
-      expect(result.current.alerts).toHaveLength(1);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(60 * 1000);
+    expect(result.current.alerts).toHaveLength(1);
+
+    act(() => {
+      vi.advanceTimersByTime(ALERT_POLL_INTERVAL_MS);
     });
+
+    expect(fetch).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       await result.current.acknowledgeAlert("overdue-1");
@@ -157,6 +166,7 @@ describe("AlertsContext", () => {
         { id: "overdue-1", type: "OVERDUE" },
         { id: "returned-3", type: "RETURNED" }
       ]));
+      await Promise.resolve();
       await Promise.resolve();
     });
 
