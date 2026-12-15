@@ -12,8 +12,8 @@ const migrationsDir = fileURLToPath(
 
 // Discover migration files in execution order
 const files = (await readdir(migrationsDir))
-    .filter(name => /^\d+.*\.js$/.test(name))
-    .sort();
+    .filter(name => /^\d.*\.js$/.test(name))
+    .sort((a, b) => a.localeCompare(b));
 
 // Load ES Modules, including on Windows
 const migrations = await Promise.all(
