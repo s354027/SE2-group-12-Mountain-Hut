@@ -506,3 +506,71 @@ describe("Cancel a hike - access control", () => {
         expect(res.status).toHaveBeenCalledWith(403);
     });
 });
+
+// only the warden can access the emergency details of a hike
+describe("Access emergency details - access control", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        createHikeRouter({ Hike: {}, User: {}, HikePartyMember: {}, HikeAlert: {} });
+    });
+
+    function emergencyRoute() {
+        return router.get.mock.calls.find(([path]) => path === "/:id/emergency");
+    }
+
+    function runRoleMiddleware(role) {
+        const res = mockRes();
+        const next = vi.fn();
+        emergencyRoute()[1]({ session: { user: { id: 1, role } } }, res, next);
+        return { res, next };
+    }
+
+    it("registers GET /:id/emergency after authentication", () => {
+        const routeIndex = router.get.mock.calls.findIndex(([path]) => path === "/:id/emergency");
+        expect(routeIndex).toBeGreaterThanOrEqual(0);
+
+        const authIndex = router.use.mock.calls.findIndex(([middleware]) => middleware === requireAuth);
+        expect(authIndex).toBeGreaterThanOrEqual(0);
+        expect(router.use.mock.invocationCallOrder[authIndex])
+            .toBeLessThan(router.get.mock.invocationCallOrder[routeIndex]);
+    });
+
+    it("is made of a role check followed by the controller handler", () => {
+        const route = emergencyRoute();
+        expect(route).toHaveLength(3);
+        expect(route[1]).toEqual(expect.any(Function));
+        expect(route[2]).toEqual(expect.any(Function));
+        expect(route).not.toContain(requirePasswordChanged);
+    });
+
+    it("allows the warden", () => {
+        const { res, next } = runRoleMiddleware("WARDEN");
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(res.status).not.toHaveBeenCalled();
+        expect(res.json).not.toHaveBeenCalled();
+    });
+
+    it.each(["EMPLOYEE", "HIKER"])("denies %s", (role) => {
+        const { res, next } = runRoleMiddleware(role);
+
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "Forbidden: Insufficient permissions"
+        });
+        expect(next).not.toHaveBeenCalled();
+    });
+
+    it("denies unauthenticated users", () => {
+        const res = mockRes();
+        const next = vi.fn();
+
+        requireAuth({}, res, next);
+
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "Unauthorized: Authentication required"
+        });
+        expect(next).not.toHaveBeenCalled();
+    });
+});
