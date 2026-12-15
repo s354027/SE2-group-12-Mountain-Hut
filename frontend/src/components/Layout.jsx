@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { motion, MotionConfig } from 'motion/react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navHover } from '../motionPresets.js';
+import StaffAlertComponent from './StaffAlertComponent.jsx';
 
 const MotionNavLink = motion.create(NavLink);
 
@@ -52,6 +53,7 @@ export default function Layout() {
         </div>
       </motion.header>
       <main className="content" id="main-content"><Outlet /></main>
+      {isStaff && <StaffAlertComponent />}
       <footer className="site-footer">
         <span>MOUNTAIN HUT <span aria-hidden="true">✳</span> A PLACE TO PAUSE</span>
         <span>MADE FOR THE MOUNTAINS</span>
