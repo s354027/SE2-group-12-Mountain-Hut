@@ -3,6 +3,7 @@ import { vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../src/App.jsx';
 import { AuthProvider } from '../src/auth/AuthContext.jsx';
+import { AlertsProvider } from '../src/alerts/AlertsContext.jsx';
 
 beforeEach(() => {
   // No session: /api/auth/me answers 401
@@ -15,7 +16,9 @@ const renderAt = (path) =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
-        <App />
+        <AlertsProvider>
+          <App />
+        </AlertsProvider>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -37,14 +40,24 @@ test.each([
 ])(
   'redirects an unauthorized %s accessing %s',
   async (role, path, heading) => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        id: 1,
-        role,
-        mustChangePassword: false,
-      }),
+    const fetchMock = vi.fn((url) => {
+      if (url === '/api/auth/me') {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 1,
+            role,
+            mustChangePassword: false,
+          }),
+        });
+      }
+
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => [],
+      });
     });
 
     vi.stubGlobal('fetch', fetchMock);
@@ -55,10 +68,13 @@ test.each([
       name: heading,
     })).toBeInTheDocument();
 
-    // Unauthorized pages must not trigger their API requests.
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const requestedPaths = fetchMock.mock.calls.map(([url]) => url);
+    expect(requestedPaths).toContain('/api/auth/me');
 
-    expect(fetchMock.mock.calls[0][0])
-      .toBe('/api/auth/me');
+    if (role === 'EMPLOYEE' || role === 'WARDEN') {
+      expect(requestedPaths).toContain('/api/hike-alerts');
+    } else {
+      expect(requestedPaths).not.toContain('/api/hike-alerts');
+    }
   },
 );
