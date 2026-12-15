@@ -3,6 +3,13 @@ import { api } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 
 const AlertsContext = createContext(null);
+const configuredPollInterval = Number(
+  import.meta.env.VITE_ALERT_POLL_INTERVAL_MS,
+);
+const ALERT_POLL_INTERVAL_MS =
+  Number.isFinite(configuredPollInterval) && configuredPollInterval > 0
+    ? configuredPollInterval
+    : 60 * 1000;
 
 export function AlertsProvider({ children }) {
   const [alerts, setAlerts] = useState([]);
@@ -52,7 +59,7 @@ export function AlertsProvider({ children }) {
     }
 
     void fetchAlerts();
-    const timer = setInterval(fetchAlerts, 60 * 1000);
+    const timer = setInterval(fetchAlerts, ALERT_POLL_INTERVAL_MS);
 
     return () => {
       active = false;
