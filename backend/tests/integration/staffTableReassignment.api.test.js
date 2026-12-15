@@ -92,6 +92,9 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
         expect.objectContaining({ tableNumber: 2, allocatedSeats: 1 })
       ])
     );
+    // MH-203: the booking is flagged as staff-modified.
+    expect(response.data.modifiedByStaffAt).not.toBeNull();
+
     // MH-198: the hiker is notified of the staff-made change.
     expect(sendBookingModification).toHaveBeenCalledWith(
       hiker.email,

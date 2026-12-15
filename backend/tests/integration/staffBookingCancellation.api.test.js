@@ -70,6 +70,8 @@ describe('PATCH /api/bookings/:id/cancel - staff cancellation email (MH-198)', (
 
     expect(response.status).toBe(200);
     expect(response.data.status).toBe('CANCELLED');
+    // MH-203: cancellation does not flag the booking as staff-modified.
+    expect(response.data.modifiedByStaffAt).toBeFalsy();
     expect(sendBookingCancellation).toHaveBeenCalledWith(
       hiker.email,
       `${hiker.firstName} ${hiker.lastName}`,
