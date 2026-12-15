@@ -87,6 +87,8 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
       0
     );
     expect(totalAllocated).toBe(5);
+    // MH-203: the booking is flagged as staff-modified.
+    expect(response.data.modifiedByStaffAt).not.toBeNull();
 
     // MH-198: the hiker is notified of the staff-made change.
     expect(sendBookingModification).toHaveBeenCalledWith(
@@ -122,6 +124,8 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
     expect(response.data.tables.map((table) => table.tableNumber)).toEqual(
       created.tables.map((table) => table.tableNumber)
     );
+    // MH-203: the booking is flagged as staff-modified even without reallocation.
+    expect(response.data.modifiedByStaffAt).not.toBeNull();
   });
 
   it('rejects when there is not enough capacity for the larger party', async () => {
