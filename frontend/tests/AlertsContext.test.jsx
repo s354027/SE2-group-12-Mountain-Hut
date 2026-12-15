@@ -13,9 +13,7 @@ const WARDEN = {
   role: "WARDEN"
 };
 
-const ALERT_POLL_INTERVAL_MS = Number(
-  import.meta.env.VITE_ALERT_POLL_INTERVAL_MS,
-);
+const ALERT_POLL_INTERVAL_MS = 10 * 1000;
 
 function response(data, status = 200) {
   return {
