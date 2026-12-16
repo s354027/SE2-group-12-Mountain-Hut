@@ -4,7 +4,9 @@ import { api } from "../../api/client.js";
 import RequirementsList from "../../components/RequirementsList.jsx";
 import StaffBookingEditModal from "./StaffBookingEditModal.jsx";
 import StaffBookingTablesModal from "./StaffBookingTablesModal.jsx";
+import StaffBookingCancelModal from "./StaffBookingCancelModal.jsx";
 import "./BookingsManager.css";
+import { useAuth } from "../../auth/AuthContext.jsx";
 
 const BOOKINGS_PER_PAGE = 5;
 
@@ -103,10 +105,14 @@ export default function BookingsManager() {
   const [currentPage, setCurrentPage] = useState(1);
   const [editingBookingId, setEditingBookingId] = useState(null);
   const [reassigningBookingId, setReassigningBookingId] = useState(null);
+  const [cancellingBookingId, setCancellingBookingId] = useState(null);
   const [slotOccupancy, setSlotOccupancy] = useState(null);
   const [occupancyLoading, setOccupancyLoading] = useState(false);
   const [occupancyError, setOccupancyError] = useState("");
   const [occupancyRetryCount, setOccupancyRetryCount] = useState(0);
+
+  const { user } = useAuth() ?? {};
+  const isWarden = user?.role === "WARDEN";
 
   useEffect(() => {
     let active = true;
@@ -270,7 +276,14 @@ export default function BookingsManager() {
   const reassigningBooking = bookings.find(
     (booking) => booking.id === reassigningBookingId,
   );
+  const cancellingBooking = bookings.find(
+    (booking) => booking.id === cancellingBookingId,
+  );
   const canEditBookings = !isSlotStarted(selectedSlot);
+  const canCancelBooking = (status) => {
+    if (status == null) return true;
+    return ["CONFIRMED", "PENDING"].includes(status);
+  };
 
   useEffect(() => {
     setCurrentPage(1);
@@ -519,6 +532,7 @@ export default function BookingsManager() {
                           className="btn staff-booking-edit-button"
                           onClick={() => {
                             setReassigningBookingId(null);
+                            setCancellingBookingId(null);
                             setEditingBookingId(booking.id);
                           }}
                           aria-label={`Modify booking for ${getHikerName(booking)}`}
@@ -537,6 +551,7 @@ export default function BookingsManager() {
                           className="btn staff-booking-edit-button"
                           onClick={() => {
                             setEditingBookingId(null);
+                            setCancellingBookingId(null);
                             openTableReassignment(booking.id);
                           }}
                           aria-label={`Reassign tables for ${getHikerName(booking)}`}
@@ -550,6 +565,27 @@ export default function BookingsManager() {
                           <i className="bi bi-grid" aria-hidden="true" />
                           <span>Reassign tables</span>
                         </button>
+                        {isWarden && (
+                          <button
+                            type="button"
+                            className="btn staff-booking-cancel-button"
+                            onClick={() => {
+                              setEditingBookingId(null);
+                              setReassigningBookingId(null);
+                              setCancellingBookingId(booking.id);
+                            }}
+                            aria-label={`Cancel booking for ${getHikerName(booking)}`}
+                            disabled={!canCancelBooking(booking.status)}
+                            title={
+                              canCancelBooking(booking.status)
+                                ? undefined
+                                : "This reservation can no longer be cancelled because it has already been cancelled."
+                            }
+                          >
+                            <i className="bi bi-x" aria-hidden="true" />
+                            <span>Cancel booking</span>
+                          </button>
+                        )}
                       </div>
                     </article>
                   </li>
@@ -649,6 +685,19 @@ export default function BookingsManager() {
           }}
         />
       )}
+      {cancellingBooking &&
+        selectedSlot &&
+        isWarden && (
+          <StaffBookingCancelModal
+            booking={cancellingBooking}
+            onClose={() => setCancellingBookingId(null)}
+            onBookingCancelled={(cancelledBooking) => {
+              setBookings((current) =>
+                current.filter((booking) => booking.id !== cancelledBooking.id),
+              );
+            }}
+          />
+        )}
     </section>
   );
 }
