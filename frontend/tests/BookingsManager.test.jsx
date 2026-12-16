@@ -741,9 +741,20 @@ test("paginates reservations and resets to the first page when the slot changes"
 });
 
 test("shows an error when the occupancy response is malformed, and retries (MH-210)", async () => {
+  // Use a slot dated tomorrow so it has not started yet, whatever the time of
+  // day the test runs (a started slot disables the "Reassign tables" button).
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const futureDate = [
+    tomorrow.getFullYear(),
+    String(tomorrow.getMonth() + 1).padStart(2, "0"),
+    String(tomorrow.getDate()).padStart(2, "0"),
+  ].join("-");
+  const futureSlots = [{ ...slots[0], date: futureDate }];
+
   let occupancyCalls = 0;
   fetch.mockImplementation((url) => {
-    if (url === `/api/slots?date=${today()}`) return jsonResponse(200, slots);
+    if (url === `/api/slots?date=${today()}`) return jsonResponse(200, futureSlots);
     if (url === `/api/bookings/staff?date=${today()}&slotId=10`) return jsonResponse(200, bookings);
     if (url.startsWith("/api/slots/occupancy")) {
       occupancyCalls += 1;
