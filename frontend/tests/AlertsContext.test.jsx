@@ -23,6 +23,10 @@ function response(data, status = 200) {
   };
 }
 
+function alertStub(id, type) {
+  return { id, type };
+}
+
 function wrapperFor(user) {
   authState.user = user;
 
@@ -201,15 +205,13 @@ describe("AlertsContext", () => {
   });
 
   it("does not re-add an alert the poll already returned once", async () => {
-    fetch
-      .mockResolvedValueOnce(response([
-        { id: "overdue-1", type: "OVERDUE" }
-      ]))
-      .mockResolvedValueOnce(response([
-        { id: "overdue-1", type: "OVERDUE" },
-        { id: "returned-3", type: "RETURNED" }
-      ]));
     vi.useFakeTimers();
+    fetch
+      .mockResolvedValueOnce(response([alertStub("overdue-1", "OVERDUE")]))
+      .mockResolvedValueOnce(response([
+        alertStub("overdue-1", "OVERDUE"),
+        alertStub("returned-3", "RETURNED")
+      ]));
 
     const { result } = renderHook(() => useAlerts(), {
       wrapper: wrapperFor(WARDEN)
@@ -224,8 +226,8 @@ describe("AlertsContext", () => {
     });
 
     expect(result.current.alerts).toEqual([
-      { id: "overdue-1", type: "OVERDUE" },
-      { id: "returned-3", type: "RETURNED" }
+      alertStub("overdue-1", "OVERDUE"),
+      alertStub("returned-3", "RETURNED")
     ]);
   });
 

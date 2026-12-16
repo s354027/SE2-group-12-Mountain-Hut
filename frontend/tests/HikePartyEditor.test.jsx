@@ -43,6 +43,19 @@ async function save(dialog) {
   });
 }
 
+// Opens the editor and starts a save that never resolves on its own, for
+// tests that need to inspect the pending state before completing it.
+function startSaving() {
+  let resolveRequest;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
+  const { dialog } = renderEditor();
+  openEditor(dialog);
+
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save party' }));
+
+  return { dialog, resolveRequest };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -158,12 +171,7 @@ describe('HikePartyEditor', () => {
   });
 
   it('disables the actions while saving', async () => {
-    let resolveRequest;
-    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
-    const { dialog } = renderEditor();
-    openEditor(dialog);
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save party' }));
+    const { dialog, resolveRequest } = startSaving();
 
     expect(within(dialog).getByRole('button', { name: 'Saving...' })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeDisabled();
@@ -187,12 +195,7 @@ describe('HikePartyEditor', () => {
   });
 
   it('prevents native dialog dismissal while saving (MH-210)', async () => {
-    let resolveRequest;
-    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
-    const { dialog } = renderEditor();
-    openEditor(dialog);
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save party' }));
+    const { dialog, resolveRequest } = startSaving();
 
     const cancelEvent = new Event('cancel', { bubbles: true, cancelable: true });
     fireEvent(dialog, cancelEvent);
