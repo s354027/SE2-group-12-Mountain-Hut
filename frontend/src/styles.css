@@ -1779,6 +1779,11 @@ button:active:not(:disabled) {
   max-width: 780px;
   padding: clamp(18px, 3vw, 32px);
 }
+/* Center the hiker "Your Bookings" column in the page. */
+.hiker-bookings {
+  margin-left: auto;
+  margin-right: auto;
+}
 .booking-card h1, .hiker-bookings h1 {
   font-family: Georgia, serif;
   font-weight: 500;
