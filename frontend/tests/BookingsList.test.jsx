@@ -985,6 +985,40 @@ it("displays a fallback error when cancellation fails", async () => {
     })).toBeEnabled();
   });
 
+  it("redirects to change password when the backend requires it (MH-210)", async () => {
+    const assign = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, assign },
+    });
+    const error = Object.assign(new Error("You must change your password"), {
+      code: "PASSWORD_CHANGE_REQUIRED",
+    });
+    api.patch.mockRejectedValueOnce(error);
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            onBookingUpdated={vi.fn()}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Modify booking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", {
+        name: "Remove requirement: Vegetarian"
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/change-password"));
+
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: originalLocation,
+    });
+  });
+
   it.each(["", "invalid", "99:00:00"])(
     "prevents modifying bookings with invalid start times (%s)",
     (startTime) => {

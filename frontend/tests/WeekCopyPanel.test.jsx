@@ -412,3 +412,16 @@ test("sends copyMenus also after confirming a replacement", async () => {
   await screen.findByRole("status");
   expect(postedBody()).toEqual({ sourceWeekStart: PAST_WEEK, targetWeekStarts: [TARGET_WITH_SLOTS], copyMenus: true });
 });
+
+test("drops a checked target that becomes the new source week (MH-210)", () => {
+  renderPanel();
+  selectSource();
+  fireEvent.click(targetCheckbox(TARGET_WITH_SLOTS));
+
+  // TARGET_WITH_SLOTS has its own slots, so it is a valid source too.
+  selectSource(TARGET_WITH_SLOTS);
+  // Switch again so TARGET_WITH_SLOTS reappears as a selectable target.
+  selectSource(TARGET_BOOKED);
+
+  expect(targetCheckbox(TARGET_WITH_SLOTS)).not.toBeChecked();
+});

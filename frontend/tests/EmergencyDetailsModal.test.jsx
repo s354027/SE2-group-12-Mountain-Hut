@@ -237,4 +237,49 @@ describe('EmergencyDetailsModal', () => {
 
     expect(onClose).toHaveBeenCalledTimes(3);
   });
+
+  test('closes with a backdrop click (MH-210)', async () => {
+    const { onClose } = renderModal();
+    await screen.findByText('Overdue by 3h 25m');
+
+    fireEvent.mouseDown(screen.getByRole('dialog'));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('shows a placeholder for a missing or invalid date (MH-210)', async () => {
+    fetch.mockImplementation(() => jsonResponse(200, emergencyDetails({
+      departureTime: null,
+      expectedReturnTime: 'not-a-date',
+    })));
+    renderModal();
+
+    await screen.findByText('Overdue by 3h 25m');
+
+    expect(screen.getAllByText('Not provided')).toHaveLength(2);
+  });
+
+  test.each(['RETURNED', 'CANCELLED'])(
+    'reflects a %s status in the status class (MH-210)',
+    async (status) => {
+      fetch.mockImplementation(() => jsonResponse(200, emergencyDetails({ status })));
+      renderModal();
+
+      await screen.findByText(status === 'RETURNED' ? 'Returned safely' : 'Cancelled');
+
+      expect(document.querySelector('.emergency-details-status'))
+        .toHaveClass(`emergency-details-status--${status.toLowerCase()}`);
+    },
+  );
+
+  test('reports when the clipboard API is unavailable (MH-210)', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    renderModal();
+
+    await screen.findByText('Overdue by 3h 25m');
+    fireEvent.click(screen.getByRole('button', { name: /copy summary/i }));
+
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('Could not copy the summary');
+  });
 });

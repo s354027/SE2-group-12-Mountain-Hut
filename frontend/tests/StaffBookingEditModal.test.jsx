@@ -159,4 +159,12 @@ describe("StaffBookingEditModal", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalled();
   });
+
+  test("closes on a backdrop click (MH-210)", () => {
+    const { onClose } = renderModal();
+
+    fireEvent.mouseDown(screen.getByRole("dialog"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

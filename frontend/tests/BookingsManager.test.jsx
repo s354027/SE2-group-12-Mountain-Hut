@@ -739,3 +739,47 @@ test("paginates reservations and resets to the first page when the slot changes"
   expect(screen.getByRole("button", { name: "1" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("navigation", { name: "Reservations pages" })).toBeInTheDocument();
 });
+
+test("shows an error when the occupancy response is malformed, and retries (MH-210)", async () => {
+  let occupancyCalls = 0;
+  fetch.mockImplementation((url) => {
+    if (url === `/api/slots?date=${today()}`) return jsonResponse(200, slots);
+    if (url === `/api/bookings/staff?date=${today()}&slotId=10`) return jsonResponse(200, bookings);
+    if (url.startsWith("/api/slots/occupancy")) {
+      occupancyCalls += 1;
+      return jsonResponse(200, occupancyCalls === 1 ? { not: "an array" } : []);
+    }
+    return jsonResponse(404, { error: "Not found" });
+  });
+
+  renderBookingsManager();
+  await screen.findByText("Ada Lovelace");
+  fireEvent.click(screen.getByRole("button", { name: "Reassign tables for Ada Lovelace" }));
+
+  const dialog = screen.getByRole("dialog", { name: "Reassign tables" });
+  expect(await within(dialog).findByRole("alert"))
+    .toHaveTextContent("Unexpected response while loading table occupancy.");
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
+
+  expect(await within(dialog).findByRole("alert"))
+    .toHaveTextContent("Occupancy was not found for the selected slot.");
+  expect(occupancyCalls).toBe(2);
+});
+
+test("stops loading slots after the component unmounts mid-request (MH-210)", async () => {
+  let resolveSlots;
+  fetch.mockImplementation((url) => {
+    if (url === `/api/slots?date=${today()}`) {
+      return new Promise((resolve) => { resolveSlots = resolve; });
+    }
+    return jsonResponse(404, { error: "Not found" });
+  });
+
+  const { unmount } = renderBookingsManager();
+  unmount();
+
+  resolveSlots(jsonResponse(200, slots));
+  await Promise.resolve();
+  await Promise.resolve();
+});

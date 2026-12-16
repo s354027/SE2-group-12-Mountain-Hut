@@ -147,6 +147,24 @@ describe('Occupancy page (MH-180)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
     await waitFor(() => expect(get).toHaveBeenLastCalledWith('/slots/occupancy?from=2030-07-22&to=2030-07-28'));
     await screen.findByText('No slots scheduled for this week.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+    expect(screen.getByRole('button', { name: 'Day' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(get).toHaveBeenLastCalledWith(dayRequest('2030-07-24')));
+  });
+
+  it('sorts same-day slots by start time (MH-210)', async () => {
+    get.mockResolvedValue([
+      slot(0, 0, { id: 2, startTime: '18:00:00', meal: 'DINNER' }),
+      slot(0, 0, { id: 1, startTime: '12:00:00', meal: 'LUNCH' }),
+    ]);
+    render(<Occupancy />);
+
+    await findSlot();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      'Lunch · 12:00 – 13:00',
+      'Dinner · 18:00 – 19:00',
+    ]);
   });
 
   it('shows an API error and reloads successfully on Retry', async () => {
