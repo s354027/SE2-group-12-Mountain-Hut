@@ -141,4 +141,24 @@ describe("HikeCancellation", () => {
 
         expect(within(dialog).getByRole("alert")).toHaveTextContent("Unable to cancel the hike.");
     });
+
+    it("prevents native dialog dismissal while cancelling (MH-210)", async () => {
+        let resolveRequest;
+        fetch.mockImplementationOnce(() => new Promise(resolve => {
+            resolveRequest = resolve;
+        }));
+        const { dialog } = renderComponent();
+
+        fireEvent.click(screen.getByRole("button", { name: "Cancel hike" }));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cancel hike" }));
+
+        const cancelEvent = new Event("cancel", { bubbles: true, cancelable: true });
+        fireEvent(dialog, cancelEvent);
+
+        expect(cancelEvent.defaultPrevented).toBe(true);
+
+        await act(async () => {
+            resolveRequest(response(hike({ status: "CANCELLED" })));
+        });
+    });
 });

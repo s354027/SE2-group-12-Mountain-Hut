@@ -172,4 +172,113 @@ describe("AlertsContext", () => {
       { id: "returned-3", type: "RETURNED" }
     ]);
   });
+
+  it("skips an overlapping poll while the previous fetch is still in flight (MH-210)", async () => {
+    vi.useFakeTimers();
+    let resolveFirstFetch;
+
+    fetch.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveFirstFetch = resolve;
+    }));
+
+    renderHook(() => useAlerts(), { wrapper: wrapperFor(WARDEN) });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // The interval fires again while the first fetch is still pending: the
+    // in-flight guard must skip this second call.
+    act(() => {
+      vi.advanceTimersByTime(ALERT_POLL_INTERVAL_MS);
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirstFetch(response([]));
+    });
+  });
+
+  it("does not re-add an alert the poll already returned once", async () => {
+    fetch
+      .mockResolvedValueOnce(response([
+        { id: "overdue-1", type: "OVERDUE" }
+      ]))
+      .mockResolvedValueOnce(response([
+        { id: "overdue-1", type: "OVERDUE" },
+        { id: "returned-3", type: "RETURNED" }
+      ]));
+    vi.useFakeTimers();
+
+    const { result } = renderHook(() => useAlerts(), {
+      wrapper: wrapperFor(WARDEN)
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ALERT_POLL_INTERVAL_MS);
+    });
+
+    expect(result.current.alerts).toEqual([
+      { id: "overdue-1", type: "OVERDUE" },
+      { id: "returned-3", type: "RETURNED" }
+    ]);
+  });
+
+  it("logs and keeps the previous alerts when fetching fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetch.mockRejectedValueOnce(new Error("network down"));
+
+    const { result } = renderHook(() => useAlerts(), {
+      wrapper: wrapperFor(WARDEN)
+    });
+
+    await waitFor(() => {
+      expect(console.error).toHaveBeenCalledWith(
+        "Failed to fetch alerts:",
+        expect.any(Error)
+      );
+    });
+
+    expect(result.current.alerts).toEqual([]);
+  });
+
+  it("logs and keeps the alert when acknowledging fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetch
+      .mockResolvedValueOnce(response([
+        { id: "overdue-1", type: "OVERDUE" }
+      ]))
+      .mockRejectedValueOnce(new Error("network down"));
+
+    const { result } = renderHook(() => useAlerts(), {
+      wrapper: wrapperFor(WARDEN)
+    });
+
+    await waitFor(() => {
+      expect(result.current.alerts).toHaveLength(1);
+    });
+
+    await act(async () => {
+      await result.current.acknowledgeAlert("overdue-1");
+    });
+
+    expect(console.error).toHaveBeenCalledWith(
+      "Failed to acknowledge alert:",
+      expect.any(Error)
+    );
+    expect(result.current.alerts).toHaveLength(1);
+  });
+
+  it("throws when used outside an AlertsProvider", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    expect(() => renderHook(() => useAlerts())).toThrow(
+      "useAlerts must be used within an AlertsProvider"
+    );
+  });
 });

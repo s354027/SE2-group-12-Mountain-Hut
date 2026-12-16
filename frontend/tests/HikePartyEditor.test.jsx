@@ -173,6 +173,37 @@ describe('HikePartyEditor', () => {
     });
   });
 
+  it('rejects a successful response for the wrong hike (MH-210)', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, { ...plannedHike, id: 999 })));
+    const { dialog, onHikeUpdated } = renderEditor();
+    openEditor(dialog);
+
+    await save(dialog);
+
+    expect(within(dialog).getByRole('alert'))
+      .toHaveTextContent('Could not verify the updated party. Please refresh the page.');
+    expect(onHikeUpdated).not.toHaveBeenCalled();
+    expect(dialog).toHaveAttribute('open');
+  });
+
+  it('prevents native dialog dismissal while saving (MH-210)', async () => {
+    let resolveRequest;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveRequest = resolve; })));
+    const { dialog } = renderEditor();
+    openEditor(dialog);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save party' }));
+
+    const cancelEvent = new Event('cancel', { bubbles: true, cancelable: true });
+    fireEvent(dialog, cancelEvent);
+
+    expect(cancelEvent.defaultPrevented).toBe(true);
+
+    await act(async () => {
+      resolveRequest(jsonResponse(200, plannedHike));
+    });
+  });
+
   it('discards unsaved changes when reopened', () => {
     const { dialog } = renderEditor();
     openEditor(dialog);
