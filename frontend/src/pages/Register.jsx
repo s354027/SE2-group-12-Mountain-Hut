@@ -53,7 +53,7 @@ export default function Register() {
   }
 
   return (
-    <div className="field-guide-search auth-page">
+    <div className="field-guide-search auth-page auth-page--wide">
       <section className="field-guide-hero">
         <section className="auth-card">
           <h1>Hiker Registration</h1>
