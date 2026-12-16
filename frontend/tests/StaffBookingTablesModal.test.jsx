@@ -158,4 +158,40 @@ describe("StaffBookingTablesModal", () => {
       }),
     );
   });
+
+  test("closes on Escape when idle (MH-210)", () => {
+    const { onClose } = renderModal();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test("closes on a backdrop click when idle (MH-210)", () => {
+    const { onClose } = renderModal();
+
+    fireEvent.mouseDown(screen.getByRole("dialog"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test("rejects a bypassed submit with an invalid allocation (MH-210)", () => {
+    renderModal();
+    changeSeats(4, "1");
+
+    fireEvent.submit(saveButton().closest("form"));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Assigned seats must match the party size and table capacity.",
+    );
+  });
+
+  test("closes without a request on a bypassed submit with no changes (MH-210)", () => {
+    const { onClose } = renderModal();
+
+    fireEvent.submit(saveButton().closest("form"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });
