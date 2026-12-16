@@ -3,6 +3,10 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import BookingsManager from "../src/pages/staff/BookingsManager.jsx";
 
+vi.mock("../src/auth/AuthContext.jsx", () => ({
+  useAuth: () => ({ user: { role: "WARDEN" } }),
+}));
+
 function today() {
   const date = new Date();
   return [
@@ -37,6 +41,20 @@ const bookings = [
     ],
   },
 ];
+
+const cancelledBookings = [
+  {
+    id: 30,
+    hiker: { firstName: "Ada", lastName: "Lovelace" },
+    numberOfPeople: 3,
+    tables: [{ tableNumber: 4, allocatedSeats: 2 }, { tableNumber: 5, allocatedSeats: 1 }],
+    dietaryRequirements: [
+      { allergies: true, description: "Peanuts" },
+      { allergies: false, description: "Vegetarian" },
+    ],
+    status: "CANCELLED",
+  },
+]
 
 function renderBookingsManager() {
   return render(
@@ -129,6 +147,119 @@ test("keeps modify actions visible but disabled after the slot has started", asy
     "title",
     "This reservation can no longer be modified because the slot has started.",
   );
+});
+
+test("keep cancel action visible but disabled if slot already cancelled", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url) => {
+      if (url === `/api/slots?date=${today()}`) {
+        return jsonResponse(200, slots);
+      }
+      if (url === `/api/bookings/staff?date=${today()}&slotId=10`) {
+        return jsonResponse(200, cancelledBookings);
+      }
+      return jsonResponse(404, { error: "Not found" });
+    }),
+  );
+
+  renderBookingsManager();
+
+  const cancelButton = await screen.findByRole("button", {
+    name: "Cancel booking for Ada Lovelace",
+  });
+
+  expect(cancelButton).toBeDisabled();
+  expect(cancelButton).toHaveAttribute(
+    "title",
+    "This reservation can no longer be cancelled because it has already been cancelled.",
+  );
+});
+
+test("confirms staff booking cancellation and removes the booking", async () => {
+  const cancelledBooking = { ...bookings[0], status: "CANCELLED" };
+  fetch.mockImplementation((url, options = {}) => {
+    if (url === `/api/slots?date=${today()}`) {
+      return jsonResponse(200, slots);
+    }
+    if (url === `/api/bookings/staff?date=${today()}&slotId=10`) {
+      return jsonResponse(200, bookings);
+    }
+    if (url === "/api/bookings/30/cancel" && options.method === "PATCH") {
+      return jsonResponse(200, cancelledBooking);
+    }
+    return jsonResponse(404, { error: "Not found" });
+  });
+
+  renderBookingsManager();
+  await screen.findByText("Ada Lovelace");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cancel booking for Ada Lovelace" }),
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Cancel booking?" });
+  expect(within(dialog).getByRole("button", { name: "Back" })).toBeEnabled();
+  expect(
+    within(dialog).getByRole("button", { name: "Cancel booking" }),
+  ).toBeEnabled();
+  expect(
+    within(dialog).getByText(/This action cannot be undone/),
+  ).toBeInTheDocument();
+  expect(fetch).not.toHaveBeenCalledWith(
+    "/api/bookings/30/cancel",
+    expect.anything(),
+  );
+
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Cancel booking" }),
+  );
+
+  await waitFor(() => {
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/bookings/30/cancel",
+      expect.objectContaining({ method: "PATCH" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+  expect(screen.queryByText("Ada Lovelace")).not.toBeInTheDocument();
+  expect(
+    screen.getByText("No active reservations for this slot."),
+  ).toBeInTheDocument();
+});
+
+test("shows staff booking cancellation errors and lets the user retry", async () => {
+  fetch.mockImplementation((url, options = {}) => {
+    if (url === `/api/slots?date=${today()}`) {
+      return jsonResponse(200, slots);
+    }
+    if (url === `/api/bookings/staff?date=${today()}&slotId=10`) {
+      return jsonResponse(200, bookings);
+    }
+    if (url === "/api/bookings/30/cancel" && options.method === "PATCH") {
+      return jsonResponse(400, { error: "Booking is not active" });
+    }
+    return jsonResponse(404, { error: "Not found" });
+  });
+
+  renderBookingsManager();
+  await screen.findByText("Ada Lovelace");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cancel booking for Ada Lovelace" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Cancel booking?" });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Cancel booking" }),
+  );
+
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Booking is not active",
+  );
+  expect(
+    within(dialog).getByRole("button", { name: "Cancel booking" }),
+  ).toBeEnabled();
+  expect(
+    screen.getByRole("heading", { name: "Ada Lovelace" }),
+  ).toBeInTheDocument();
 });
 
 test("edits party size and requirements while tables are reallocated automatically", async () => {
