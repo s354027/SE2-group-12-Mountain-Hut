@@ -1,8 +1,10 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { test, expect } from "./fixtures.js";
-
-const execFileAsync = promisify(execFile);
+import {
+    checkAvailability,
+    dateInDays,
+    login,
+    readBookingFromDb,
+} from "./cancellation-helpers.js";
 
 const HIKER = { email: "hiker.demo@mountainhut.local", password: "DemoHiker123" };
 const EMPLOYEE = { email: "employee.demo@mountainhut.local", password: "DemoEmployee123" };
@@ -12,38 +14,11 @@ const SLOT_CAPACITY = 28;
 const LUNCH_TIME = "12:15";
 const DINNER_TIME = "19:15";
 
-function dateInDays(days) {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-}
-
-async function login(page, { email, password }) {
-    await page.goto("/login");
-    await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Login" }).click();
-    await expect(page).toHaveURL("/");
-}
-
 async function getCurrentUserId(page) {
     const response = await page.request.get("/api/auth/me");
     expect(response.ok()).toBeTruthy();
 
     return (await response.json()).id;
-}
-
-async function checkAvailability(request, { date, startTime, partySize }) {
-    const query = new URLSearchParams({ date, startTime, partySize: String(partySize) });
-    const response = await request.get(`/api/availability?${query}`);
-    expect(response.ok()).toBeTruthy();
-
-    return response.json();
 }
 
 // Creates a booking with the session of the given request context
@@ -68,16 +43,6 @@ async function createBookingViaApi(
     expect(booking.status).toBe("CONFIRMED");
 
     return booking;
-}
-
-async function readBookingFromDb(bookingId) {
-    const { stdout } = await execFileAsync(
-        process.execPath,
-        ["scripts/get-e2e-booking.js", String(bookingId)],
-        { cwd: "backend" },
-    );
-
-    return JSON.parse(stdout);
 }
 
 function bookingCards(page) {

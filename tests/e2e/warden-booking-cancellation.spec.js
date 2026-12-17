@@ -1,8 +1,10 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { test, expect } from "./fixtures.js";
-
-const execFileAsync = promisify(execFile);
+import {
+  checkAvailability,
+  dateInDays,
+  login,
+  readBookingFromDb,
+} from "./cancellation-helpers.js";
 
 const EMPLOYEE = {
   email: "employee.demo@mountainhut.local",
@@ -16,37 +18,6 @@ const WARDEN = {
 // Seed: 7 tables, 28 seats per slot; LUNCH at 12:00 and DINNER at 19:00.
 const SLOT_CAPACITY = 28;
 const DINNER_TIME = "19:15";
-
-function dateInDays(days) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-async function login(page, { email, password }) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Login" }).click();
-  await expect(page).toHaveURL("/");
-}
-
-async function checkAvailability(request, { date, startTime, partySize }) {
-  const query = new URLSearchParams({
-    date,
-    startTime,
-    partySize: String(partySize),
-  });
-  const response = await request.get(`/api/availability?${query}`);
-  expect(response.ok()).toBeTruthy();
-
-  return response.json();
-}
 
 async function createBooking(
   request,
@@ -88,16 +59,6 @@ async function openBookingsPage(page, expectedCards = 1) {
     .selectOption({ label: "19:00 – 21:00" });
 
   await expect(bookingCards(page)).toHaveCount(expectedCards);
-}
-
-async function readBookingFromDb(bookingId) {
-  const { stdout } = await execFileAsync(
-    process.execPath,
-    ["scripts/get-e2e-booking.js", String(bookingId)],
-    { cwd: "backend" },
-  );
-
-  return JSON.parse(stdout);
 }
 
 function bookingCards(page) {
