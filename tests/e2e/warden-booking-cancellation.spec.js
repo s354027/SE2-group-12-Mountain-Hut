@@ -19,6 +19,9 @@ const WARDEN = {
 // Seed: 7 tables, 28 seats per slot; LUNCH at 12:00 and DINNER at 19:00.
 const SLOT_CAPACITY = 28;
 const DINNER_TIME = "19:15";
+const DINNER_DIETARY_REQUIREMENTS = [
+  { allergies: true, description: "1 peanut allergy" },
+];
 
 async function createBooking(
   request,
@@ -47,6 +50,19 @@ async function createBooking(
   return booking;
 }
 
+async function createDemoBooking(request, partySize) {
+  return createBooking(request, {
+    hiker: {
+      mode: "EXISTING",
+      id: 1,
+    },
+    date: dateInDays(1),
+    startTime: DINNER_TIME,
+    partySize,
+    dietaryRequirements: DINNER_DIETARY_REQUIREMENTS,
+  });
+}
+
 async function openBookingsPage(page, expectedCards = 1) {
   await page.goto("/staff/bookings");
   await expect(
@@ -60,6 +76,16 @@ async function openBookingsPage(page, expectedCards = 1) {
     .selectOption({ label: "19:00 – 21:00" });
 
   await expect(bookingCards(page)).toHaveCount(expectedCards);
+}
+
+async function openDemoHikerBookingsPage(page, expectedCards = 1) {
+  await openBookingsPage(page, expectedCards);
+
+  const card = bookingCard(page, "Demo Hiker");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("1 peanut allergy");
+
+  return card;
 }
 
 function bookingCards(page) {
@@ -106,24 +132,8 @@ test.describe("Warden cancels a booking", () => {
   test("warden cancels a booking from the staff booking page", async ({
     page,
   }) => {
-    const booking = await createBooking(page.request, {
-      hiker: {
-        mode: "EXISTING",
-        id: 1,
-      },
-      date: dateInDays(1),
-      startTime: DINNER_TIME,
-      partySize: 3,
-      dietaryRequirements: [
-        { allergies: true, description: "1 peanut allergy" },
-      ],
-    });
-
-    await openBookingsPage(page);
-
-    const card = bookingCard(page, "Demo Hiker");
-    await expect(card).toBeVisible();
-    await expect(card).toContainText("1 peanut allergy");
+    const booking = await createDemoBooking(page.request, 3);
+    const card = await openDemoHikerBookingsPage(page);
 
     await openCancelDialog(card, page);
     const { status, body } = await confirmCancellation(page);
@@ -156,18 +166,7 @@ test.describe("Warden cancels a booking", () => {
   test("closing the dialog without confirming keeps the booking", async ({
     page,
   }) => {
-    const booking = await createBooking(page.request, {
-      hiker: {
-        mode: "EXISTING",
-        id: 1,
-      },
-      date: dateInDays(1),
-      startTime: DINNER_TIME,
-      partySize: 2,
-      dietaryRequirements: [
-        { allergies: true, description: "1 peanut allergy" },
-      ],
-    });
+    const booking = await createDemoBooking(page.request, 2);
 
     let cancelRequests = 0;
     page.on("request", (request) => {
@@ -176,13 +175,7 @@ test.describe("Warden cancels a booking", () => {
       }
     });
 
-    await openBookingsPage(page);
-
-    const card = bookingCard(page, "Demo Hiker");
-
-    // "Keep booking" button.
-    await expect(card).toBeVisible();
-    await expect(card).toContainText("1 peanut allergy");
+    const card = await openDemoHikerBookingsPage(page);
 
     let dialog = await openCancelDialog(card, page);
     await dialog.getByRole("button", { name: /^Keep booking$/i }).click();
@@ -215,18 +208,7 @@ test.describe("Warden cancels a booking", () => {
     const date = dateInDays(1);
 
     // Fill the whole dinner slot.
-    const booking = await createBooking(page.request, {
-      hiker: {
-        mode: "EXISTING",
-        id: 1,
-      },
-      date: dateInDays(1),
-      startTime: DINNER_TIME,
-      partySize: SLOT_CAPACITY,
-      dietaryRequirements: [
-        { allergies: true, description: "1 peanut allergy" },
-      ],
-    });
+    const booking = await createDemoBooking(page.request, SLOT_CAPACITY);
 
     const full = await checkAvailability(page.request, {
       date,
@@ -251,25 +233,10 @@ test.describe("Warden cancels a booking", () => {
     expect(freed.slotId).toBe(booking.slotId);
 
     // The warden can book the same slot again
-    await createBooking(page.request, {
-      hiker: {
-        mode: "EXISTING",
-        id: 1,
-      },
-      date: dateInDays(1),
-      startTime: DINNER_TIME,
-      partySize: 2,
-      dietaryRequirements: [
-        { allergies: true, description: "1 peanut allergy" },
-      ],
-    });
+    await createDemoBooking(page.request, 2);
 
     // The bookings page shows the new one.
-    await openBookingsPage(page, 1);
-
-    const card = bookingCard(page, "Demo Hiker");
-    await expect(card).toBeVisible();
-    await expect(card).toContainText("1 peanut allergy");
+    const card = await openDemoHikerBookingsPage(page);
 
     // Cancel the booking to clear the state
     await openCancelDialog(card, page);
@@ -281,24 +248,8 @@ test.describe("Warden cancels a booking", () => {
   }) => {
     await page.request.post("/api/auth/logout");
     await login(page, EMPLOYEE);
-    const booking = await createBooking(page.request, {
-      hiker: {
-        mode: "EXISTING",
-        id: 1,
-      },
-      date: dateInDays(1),
-      startTime: DINNER_TIME,
-      partySize: 2,
-      dietaryRequirements: [
-        { allergies: true, description: "1 peanut allergy" },
-      ],
-    });
-
-    await openBookingsPage(page);
-
-    const card = bookingCard(page, "Demo Hiker");
-    await expect(card).toBeVisible();
-    await expect(card).toContainText("1 peanut allergy");
+    const booking = await createDemoBooking(page.request, 2);
+    const card = await openDemoHikerBookingsPage(page);
 
     await expect(
       card.getByRole("button", { name: /^Cancel booking for / }),
@@ -315,24 +266,8 @@ test.describe("Warden cancels a booking", () => {
   test("warden can not cancel an already cancelled booking", async ({
     page,
   }) => {
-    const booking = await createBooking(page.request, {
-      hiker: {
-        mode: "EXISTING",
-        id: 1,
-      },
-      date: dateInDays(1),
-      startTime: DINNER_TIME,
-      partySize: 2,
-      dietaryRequirements: [
-        { allergies: true, description: "1 peanut allergy" },
-      ],
-    });
-
-    await openBookingsPage(page);
-
-    const card = bookingCard(page, "Demo Hiker");
-    await expect(card).toBeVisible();
-    await expect(card).toContainText("1 peanut allergy");
+    const booking = await createDemoBooking(page.request, 2);
+    const card = await openDemoHikerBookingsPage(page);
 
     await openCancelDialog(card, page);
     const { status, body } = await confirmCancellation(page);
