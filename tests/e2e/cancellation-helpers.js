@@ -31,6 +31,10 @@ export async function checkAvailability(request, { date, startTime, partySize })
     return response.json();
 }
 
+export function cancelDialog(page) {
+    return page.getByRole("dialog", { name: "Cancel booking?" });
+}
+
 export async function readBookingFromDb(bookingId) {
     const { stdout } = await execFileAsync(
         process.execPath,

@@ -1,5 +1,6 @@
 import { test, expect } from "./fixtures.js";
 import {
+  cancelDialog,
   checkAvailability,
   dateInDays,
   login,
@@ -69,10 +70,6 @@ function bookingCard(page, hikerName) {
   return bookingCards(page).filter({
     has: page.getByRole("heading", { name: hikerName, exact: true }),
   });
-}
-
-function cancelDialog(page) {
-  return page.getByRole("dialog", { name: "Cancel booking?" });
 }
 
 async function openCancelDialog(card, page) {
