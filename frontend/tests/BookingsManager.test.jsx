@@ -198,7 +198,7 @@ test("confirms staff booking cancellation and removes the booking", async () => 
   );
 
   const dialog = screen.getByRole("dialog", { name: "Cancel booking?" });
-  expect(within(dialog).getByRole("button", { name: "Back" })).toBeEnabled();
+  expect(within(dialog).getByRole("button", { name: "Keep Booking" })).toBeEnabled();
   expect(
     within(dialog).getByRole("button", { name: "Cancel booking" }),
   ).toBeEnabled();

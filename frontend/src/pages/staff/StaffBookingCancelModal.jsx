@@ -93,7 +93,7 @@ export default function StaffBookingCancelModal({
                 onClick={onClose}
                 disabled={cancelling}
               >
-                Back
+                Keep Booking
               </button>
               <button
                 type="button"

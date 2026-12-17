@@ -1,0 +1,291 @@
+import { test, expect } from "./fixtures.js";
+import {
+  cancelDialog,
+  checkAvailability,
+  dateInDays,
+  login,
+  readBookingFromDb,
+} from "./cancellation-helpers.js";
+
+const EMPLOYEE = {
+  email: "employee.demo@mountainhut.local",
+  password: "DemoEmployee123",
+};
+const WARDEN = {
+  email: "warden.demo@mountainhut.local",
+  password: "DemoWarden123",
+};
+
+// Seed: 7 tables, 28 seats per slot; LUNCH at 12:00 and DINNER at 19:00.
+const SLOT_CAPACITY = 28;
+const DINNER_TIME = "19:15";
+const DINNER_DIETARY_REQUIREMENTS = [
+  { allergies: true, description: "1 peanut allergy" },
+];
+
+async function createBooking(
+  request,
+  { hiker, date, startTime, partySize, dietaryRequirements = [] },
+) {
+  const availability = await checkAvailability(request, {
+    date,
+    startTime,
+    partySize,
+  });
+  expect(availability.available).toBe(true);
+
+  const response = await request.post("/api/bookings/staff", {
+    data: {
+      hiker,
+      slotId: availability.slotId,
+      numberOfPeople: partySize,
+      dietaryRequirements,
+    },
+  });
+  expect(response.status()).toBe(201);
+
+  const booking = await response.json();
+  expect(booking.status).toBe("CONFIRMED");
+
+  return booking;
+}
+
+async function createDemoBooking(request, partySize) {
+  return createBooking(request, {
+    hiker: {
+      mode: "EXISTING",
+      id: 1,
+    },
+    date: dateInDays(1),
+    startTime: DINNER_TIME,
+    partySize,
+    dietaryRequirements: DINNER_DIETARY_REQUIREMENTS,
+  });
+}
+
+async function openBookingsPage(page, expectedCards = 1) {
+  await page.goto("/staff/bookings");
+  await expect(
+    page.getByRole("heading", { name: "Manage reservations" }),
+  ).toBeVisible();
+
+  await page.getByLabel("Date").fill(dateInDays(1));
+  await expect(page.locator("#staff-bookings-slot")).toBeEnabled();
+  await page
+    .locator("#staff-bookings-slot")
+    .selectOption({ label: "19:00 – 21:00" });
+
+  await expect(bookingCards(page)).toHaveCount(expectedCards);
+}
+
+async function openDemoHikerBookingsPage(page, expectedCards = 1) {
+  await openBookingsPage(page, expectedCards);
+
+  const card = bookingCard(page, "Demo Hiker");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("1 peanut allergy");
+
+  return card;
+}
+
+function bookingCards(page) {
+  return page.locator("article.staff-booking-card");
+}
+
+function bookingCard(page, hikerName) {
+  return bookingCards(page).filter({
+    has: page.getByRole("heading", { name: hikerName, exact: true }),
+  });
+}
+
+async function openCancelDialog(card, page) {
+  await card.getByRole("button", { name: /^Cancel booking for / }).click();
+
+  const dialog = cancelDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("This action cannot be undone.");
+
+  return dialog;
+}
+
+async function confirmCancellation(page) {
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      /\/api\/bookings\/\d+\/cancel$/.test(response.url()) &&
+      response.request().method() === "PATCH",
+  );
+
+  await cancelDialog(page)
+    .getByRole("button", { name: "Cancel booking", exact: true })
+    .click();
+
+  const response = await responsePromise;
+
+  return { status: response.status(), body: await response.json() };
+}
+
+test.describe("Warden cancels a booking", () => {
+  test.beforeEach(async ({ page }) => {
+    await login(page, WARDEN);
+  });
+
+  test("warden cancels a booking from the staff booking page", async ({
+    page,
+  }) => {
+    const booking = await createDemoBooking(page.request, 3);
+    const card = await openDemoHikerBookingsPage(page);
+
+    await openCancelDialog(card, page);
+    const { status, body } = await confirmCancellation(page);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      id: booking.id,
+      hikerId: booking.hikerId,
+      slotId: booking.slotId,
+      numberOfPeople: 3,
+      status: "CANCELLED",
+    });
+
+    // The dialog closes and the staff page removes the cancelled booking.
+    await expect(cancelDialog(page)).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+    await expect(
+      page.getByText("No active reservations for this slot."),
+    ).toBeVisible();
+
+    // The cancellation is persisted.
+    await openBookingsPage(page, 0);
+    await expect(bookingCards(page)).toHaveCount(0);
+
+    const stored = await readBookingFromDb(booking.id);
+    expect(stored.status).toBe("CANCELLED");
+    expect(stored.numberOfPeople).toBe(3);
+  });
+
+  test("closing the dialog without confirming keeps the booking", async ({
+    page,
+  }) => {
+    const booking = await createDemoBooking(page.request, 2);
+
+    let cancelRequests = 0;
+    page.on("request", (request) => {
+      if (request.method() === "PATCH" && request.url().endsWith("/cancel")) {
+        cancelRequests++;
+      }
+    });
+
+    const card = await openDemoHikerBookingsPage(page);
+
+    let dialog = await openCancelDialog(card, page);
+    await dialog.getByRole("button", { name: /^Keep booking$/i }).click();
+    await expect(cancelDialog(page)).toHaveCount(0);
+
+    // Backdrop close.
+    dialog = await openCancelDialog(card, page);
+    await page.locator(".staff-booking-cancel-modal").click({
+      position: { x: 5, y: 5 },
+    });
+    await expect(cancelDialog(page)).toHaveCount(0);
+
+    // Escape key.
+    await openCancelDialog(card, page);
+    await page.keyboard.press("Escape");
+    await expect(cancelDialog(page)).toHaveCount(0);
+
+    expect(cancelRequests).toBe(0);
+    await expect(bookingCards(page)).toHaveCount(1);
+    await expect(
+      card.getByRole("button", { name: /^Cancel booking for / }),
+    ).toBeVisible();
+
+    expect((await readBookingFromDb(booking.id)).status).toBe("CONFIRMED");
+  });
+
+  test("cancelling releases the places so the slot can be booked again", async ({
+    page,
+  }) => {
+    const date = dateInDays(1);
+
+    // Fill the whole dinner slot.
+    const booking = await createDemoBooking(page.request, SLOT_CAPACITY);
+
+    const full = await checkAvailability(page.request, {
+      date,
+      startTime: DINNER_TIME,
+      partySize: 1,
+    });
+    expect(full.available).toBe(false);
+
+    await openBookingsPage(page);
+    await openCancelDialog(bookingCard(page, "Demo Hiker"), page);
+    const { status } = await confirmCancellation(page);
+    expect(status).toBe(200);
+    await expect(bookingCards(page)).toHaveCount(0);
+
+    // The seats are available again for other guests.
+    const freed = await checkAvailability(page.request, {
+      date,
+      startTime: DINNER_TIME,
+      partySize: SLOT_CAPACITY,
+    });
+    expect(freed.available).toBe(true);
+    expect(freed.slotId).toBe(booking.slotId);
+
+    // The warden can book the same slot again
+    await createDemoBooking(page.request, 2);
+
+    // The bookings page shows the new one.
+    const card = await openDemoHikerBookingsPage(page);
+
+    // Cancel the booking to clear the state
+    await openCancelDialog(card, page);
+    await confirmCancellation(page);
+  });
+
+  test("staff cannot use the warden cancellation endpoint", async ({
+    page,
+  }) => {
+    await page.request.post("/api/auth/logout");
+    await login(page, EMPLOYEE);
+    const booking = await createDemoBooking(page.request, 2);
+    const card = await openDemoHikerBookingsPage(page);
+
+    await expect(
+      card.getByRole("button", { name: /^Cancel booking for / }),
+    ).toHaveCount(0);
+
+    const response = await page.request.patch(
+      `/api/bookings/${booking.id}/cancel`,
+    );
+    expect(response.status()).toBe(403);
+
+    expect((await readBookingFromDb(booking.id)).status).toBe("CONFIRMED");
+  });
+
+  test("warden can not cancel an already cancelled booking", async ({
+    page,
+  }) => {
+    const booking = await createDemoBooking(page.request, 2);
+    const card = await openDemoHikerBookingsPage(page);
+
+    await openCancelDialog(card, page);
+    const { status, body } = await confirmCancellation(page);
+
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      id: booking.id,
+      hikerId: booking.hikerId,
+      slotId: booking.slotId,
+      numberOfPeople: 2,
+      status: "CANCELLED",
+    });
+
+    const response = await page.request.patch(
+      `/api/bookings/${booking.id}/cancel`,
+    );
+    expect(response.status()).toBe(409);
+
+    expect((await readBookingFromDb(booking.id)).status).toBe("CANCELLED");
+  });
+});
