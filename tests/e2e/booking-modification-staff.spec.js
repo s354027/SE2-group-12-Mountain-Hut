@@ -40,6 +40,25 @@ async function getBookingCard(page) {
   });
 }
 
+async function openModifyDialog(page) {
+  const card = await getBookingCard(page);
+  await card.getByRole("button", { name: /^Modify booking / }).click();
+  return {
+    card,
+    dialog: page.getByRole("dialog", { name: "Modify booking" }),
+  };
+}
+
+async function saveStaffChanges(page, bookingId, dialog, expectedStatus = 200) {
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes(`/api/bookings/${bookingId}/staff`) &&
+      response.request().method() === "PATCH",
+  );
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  expect((await responsePromise).status()).toBe(expectedStatus);
+}
+
 test.describe("MH-13: As an employee I want to modify the details of a reservation", () => {
   test.beforeEach(async ({ page }) => {
     await login(page, EMPLOYEE);
@@ -49,18 +68,10 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     const booking = await createBooking(page.request, bookingData);
     await openDinnerSlot(page);
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { card, dialog } = await openModifyDialog(page);
 
     await dialog.getByLabel("Number of people").fill("3");
-    const responsePromise = page.waitForResponse(
-      (response) =>
-        response.url().includes(`/api/bookings/${booking.id}/staff`) &&
-        response.request().method() === "PATCH",
-    );
-    await dialog.getByRole("button", { name: "Save changes" }).click();
-    expect((await responsePromise).status()).toBe(200);
+    await saveStaffChanges(page, booking.id, dialog);
 
     await expect(dialog).toHaveCount(0);
     await expect(card.getByText("3 guests", { exact: true })).toBeVisible();
@@ -71,22 +82,14 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     const booking = await createBooking(page.request, bookingData);
     await openDinnerSlot(page);
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { card, dialog } = await openModifyDialog(page);
 
     await dialog.getByRole("button", { name: "Add requirement" }).click();
     await dialog.getByLabel("Requirement description").fill("Peanut allergy");
     await dialog.getByLabel("This is an allergy").check();
     await dialog.getByRole("button", { name: "Add requirement" }).click();
 
-    const responsePromise = page.waitForResponse(
-      (response) =>
-        response.url().includes(`/api/bookings/${booking.id}/staff`) &&
-        response.request().method() === "PATCH",
-    );
-    await dialog.getByRole("button", { name: "Save changes" }).click();
-    expect((await responsePromise).status()).toBe(200);
+    await saveStaffChanges(page, booking.id, dialog);
 
     await expect(dialog).toHaveCount(0);
     await expect(card).toContainText("Peanut allergy");
@@ -102,9 +105,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     });
     await openDinnerSlot(page);
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { card, dialog } = await openModifyDialog(page);
 
     await dialog
       .getByRole("button", { name: "Edit requirement: Peanuts" })
@@ -113,13 +114,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     await dialog.getByLabel("This is an allergy").uncheck();
     await dialog.getByRole("button", { name: "Save requirement" }).click();
 
-    const responsePromise = page.waitForResponse(
-      (response) =>
-        response.url().includes(`/api/bookings/${booking.id}/staff`) &&
-        response.request().method() === "PATCH",
-    );
-    await dialog.getByRole("button", { name: "Save changes" }).click();
-    expect((await responsePromise).status()).toBe(200);
+    await saveStaffChanges(page, booking.id, dialog);
 
     await expect(dialog).toHaveCount(0);
     await expect(card).toContainText("Vegetarian");
@@ -135,9 +130,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     });
     await openDinnerSlot(page);
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { card, dialog } = await openModifyDialog(page);
 
     await dialog
       .getByRole("button", { name: "Remove requirement: Peanuts" })
@@ -146,13 +139,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
       dialog.getByText("No dietary requirements have been added."),
     ).toBeVisible();
 
-    const responsePromise = page.waitForResponse(
-      (response) =>
-        response.url().includes(`/api/bookings/${booking.id}/staff`) &&
-        response.request().method() === "PATCH",
-    );
-    await dialog.getByRole("button", { name: "Save changes" }).click();
-    expect((await responsePromise).status()).toBe(200);
+    await saveStaffChanges(page, booking.id, dialog);
 
     await expect(dialog).toHaveCount(0);
     await expect(card.getByText("Party requirements")).toHaveCount(0);
@@ -163,9 +150,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     await createBooking(page.request, bookingData);
     await openDinnerSlot(page);
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { dialog } = await openModifyDialog(page);
 
     await dialog.getByLabel("Number of people").fill("0");
     await dialog.locator("form").dispatchEvent("submit");
@@ -177,7 +162,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
   });
 
   test("failed party update keeps the modify dialog open", async ({ page }) => {
-    await createBooking(page.request, bookingData);
+    const booking = await createBooking(page.request, bookingData);
     await openDinnerSlot(page);
 
     await page.route(/\/api\/bookings\/\d+\/staff$/, async (route) => {
@@ -192,20 +177,10 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
       });
     });
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { dialog } = await openModifyDialog(page);
     await dialog.getByLabel("Number of people").fill("3");
 
-    const responsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === "PATCH" &&
-        /\/api\/bookings\/\d+\/staff$/.test(
-          new URL(response.url()).pathname,
-        ),
-    );
-    await dialog.getByRole("button", { name: "Save changes" }).click();
-    expect((await responsePromise).status()).toBe(500);
+    await saveStaffChanges(page, booking.id, dialog, 500);
 
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("alert")).toContainText(
@@ -217,9 +192,7 @@ test.describe("MH-13: As an employee I want to modify the details of a reservati
     await createBooking(page.request, bookingData);
     await openDinnerSlot(page);
 
-    const card = await getBookingCard(page);
-    await card.getByRole("button", { name: /^Modify booking / }).click();
-    const dialog = page.getByRole("dialog", { name: "Modify booking" });
+    const { dialog } = await openModifyDialog(page);
     await expect(
       dialog.getByRole("button", { name: "Save changes" }),
     ).toBeDisabled();
