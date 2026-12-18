@@ -1111,6 +1111,20 @@ body {
 .auth-page .btn-primary {
   border-radius: var(--alpine-radius, 14px);
 }
+/* Registration forms have two inputs per row: give the form column more
+   room so the text boxes are not cramped. */
+.auth-page--wide .field-guide-hero {
+  grid-template-columns: 1.45fr 0.75fr;
+}
+.auth-page--wide .field-guide-hero .auth-card {
+  max-width: 720px;
+}
+.auth-page--medium .field-guide-hero {
+  grid-template-columns: 1.2fr 0.85fr;
+}
+.auth-page--medium .field-guide-hero .auth-card {
+  max-width: 600px;
+}
 .guide-results-heading {
   display: flex;
   align-items: flex-end;
@@ -1764,6 +1778,11 @@ button:active:not(:disabled) {
 .booking-card, .hiker-bookings {
   max-width: 780px;
   padding: clamp(18px, 3vw, 32px);
+}
+/* Center the hiker "Your Bookings" column in the page. */
+.hiker-bookings {
+  margin-left: auto;
+  margin-right: auto;
 }
 .booking-card h1, .hiker-bookings h1 {
   font-family: Georgia, serif;

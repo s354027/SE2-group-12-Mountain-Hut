@@ -710,7 +710,7 @@ function BookingCard({ booking, hikerId, onBookingUpdated }) {
 
 export default function BookingsList({ bookings, hikerId, onBookingUpdated }) {
   if (bookings.length === 0) {
-    return <p>You have no upcoming bookings.</p>;
+    return <p className="text-center">You have no upcoming bookings.</p>;
   }
 
   return (

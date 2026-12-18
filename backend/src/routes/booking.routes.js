@@ -36,7 +36,7 @@ router.get(
 router.post(
   '/staff',
   requireAuth,
-  requireRole('EMPLOYEE'),
+  requireRole('EMPLOYEE', 'WARDEN'),
   createStaffBooking
 );
 

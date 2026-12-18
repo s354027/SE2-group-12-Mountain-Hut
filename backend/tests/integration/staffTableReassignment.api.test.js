@@ -28,6 +28,7 @@ let baseUrl;
 let hiker;
 let otherHiker;
 let employee;
+let warden;
 let slot;
 let tableA;
 let tableB;
@@ -37,7 +38,7 @@ beforeAll(async () => {
   testApp = await startTestApp('mh-rearrange-tables-');
   ({ models, baseUrl } = testApp);
 
-  ({ hiker, otherHiker, employee } = await createBookingTestUsers(models, testApp.hashPassword));
+  ({ hiker, otherHiker, employee, warden } = await createBookingTestUsers(models, testApp.hashPassword));
 
   ({ slot, tables: [tableA, tableB] } = await createSlotWithTables(models, {
     date: '2030-08-20',
@@ -107,6 +108,21 @@ describe('PUT /api/bookings/:id/tables (MH-172)', () => {
       null,
       true,
     );
+  });
+
+  it('lets a warden perform the same table reassignment (MH-195)', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 3 });
+
+    const wardenBrowser = await login(warden.email);
+    const response = await wardenBrowser('PUT', `/api/bookings/${created.id}/tables`, {
+      tables: [{ tableId: tableA.id, allocatedSeats: 3 }]
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.data.tables).toEqual([
+      expect.objectContaining({ tableNumber: 1, allocatedSeats: 3 })
+    ]);
   });
 
   it('rejects when the allocated seats do not add up to the party size', async () => {

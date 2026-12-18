@@ -3,6 +3,7 @@ import { motion, MotionConfig } from 'motion/react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navHover } from '../motionPresets.js';
 import StaffAlertComponent from './StaffAlertComponent.jsx';
+import OverdueAlertPopup from './OverdueAlertPopup.jsx';
 
 const MotionNavLink = motion.create(NavLink);
 
@@ -53,7 +54,13 @@ export default function Layout() {
         </div>
       </motion.header>
       <main className="content" id="main-content"><Outlet /></main>
-      {isStaff && <StaffAlertComponent />}
+      {isStaff && (
+        <StaffAlertComponent
+          renderAlert={({ alert, acknowledge }) => (
+            <OverdueAlertPopup key={alert.id} alert={alert} acknowledge={acknowledge} />
+          )}
+        />
+      )}
       <footer className="site-footer">
         <span>MOUNTAIN HUT <span aria-hidden="true">✳</span> A PLACE TO PAUSE</span>
         <span>MADE FOR THE MOUNTAINS</span>

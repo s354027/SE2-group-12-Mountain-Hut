@@ -1,0 +1,98 @@
+.staff-booking-cancel-modal .modal-dialog {
+  max-width: 460px;
+  margin: 1rem auto;
+  padding: 0 12px;
+}
+
+.staff-booking-cancel-modal .modal-content {
+  border: 1px solid var(--alpine-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(20, 45, 32, 0.24);
+}
+
+.staff-booking-cancel-modal .modal-body {
+  padding: 28px 28px 20px;
+  text-align: center;
+}
+
+.staff-booking-cancel-icon {
+  display: grid;
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 18px;
+  place-items: center;
+  border-radius: 50%;
+  color: #dc3545;
+  background: #fff0f0;
+  font-size: 1.8rem;
+}
+
+.staff-booking-cancel-title {
+  margin: 0 0 10px;
+  color: var(--alpine-deep);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.staff-booking-cancel-message {
+  margin: 0;
+  color: var(--alpine-muted);
+  line-height: 1.55;
+}
+
+.staff-booking-cancel-message strong {
+  color: var(--alpine-deep);
+}
+
+.staff-booking-cancel-error {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #e6b8b7;
+  border-radius: 8px;
+  color: #8d2927;
+  background: #fff4f3;
+  text-align: left;
+}
+
+.staff-booking-cancel-footer {
+  justify-content: center;
+  gap: 10px;
+  padding: 0 28px 24px;
+  border-top: 0;
+}
+
+.staff-booking-cancel-footer .btn {
+  min-width: 130px;
+  font-weight: 700;
+}
+
+.staff-booking-cancel-confirm {
+  border-color: #dc3545;
+  background: #dc3545;
+}
+
+.staff-booking-cancel-confirm:hover:not(:disabled),
+.staff-booking-cancel-confirm:focus-visible {
+  border-color: #bb2d3b;
+  background: #bb2d3b;
+}
+
+@media (max-width: 480px) {
+  .staff-booking-cancel-modal .modal-dialog {
+    margin: 0.5rem auto;
+    padding: 0 8px;
+  }
+
+  .staff-booking-cancel-modal .modal-body {
+    padding: 24px 18px 18px;
+  }
+
+  .staff-booking-cancel-footer {
+    padding: 0 18px 20px;
+  }
+
+  .staff-booking-cancel-footer .btn {
+    min-width: 0;
+    flex: 1;
+  }
+}

@@ -27,6 +27,7 @@ let models;
 let baseUrl;
 let hiker;
 let employee;
+let warden;
 let slot;
 let smallCapacitySlot;
 
@@ -34,7 +35,7 @@ beforeAll(async () => {
   testApp = await startTestApp('mh-staff-modify-');
   ({ models, baseUrl } = testApp);
 
-  ({ hiker, employee } = await createBookingTestUsers(models, testApp.hashPassword));
+  ({ hiker, employee, warden } = await createBookingTestUsers(models, testApp.hashPassword));
 
   ({ slot } = await createSlotWithTables(models, {
     date: '2030-08-20',
@@ -159,6 +160,17 @@ describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
 
     expect(response.status).toBe(409);
     expect(response.data.error).toBe('Slot has already started');
+  });
+
+  it('lets a warden perform the same staff modification (MH-195)', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    const wardenBrowser = await login(warden.email);
+    const response = await wardenBrowser('PATCH', `/api/bookings/${created.id}/staff`, { numberOfPeople: 4 });
+
+    expect(response.status).toBe(200);
+    expect(response.data.numberOfPeople).toBe(4);
   });
 
   it('rejects an unauthenticated request and a hiker (401/403)', async () => {

@@ -156,6 +156,40 @@ describe("StaffRegister", () => {
             .toHaveAttribute("minlength", "6");
     });
 
+    // PASSWORD VISIBILITY
+
+    it("toggles each password field visibility independently", () => {
+        render(<StaffRegister />);
+
+        const password = getField("password");
+        const confirmation = getField("confirmPassword");
+        const passwordContainer = within(password.parentElement);
+        const confirmationContainer = within(confirmation.parentElement);
+
+        const showPassword = passwordContainer.getByRole("button", {
+            name: "Show password"
+        });
+        expect(showPassword).toHaveAttribute("aria-pressed", "false");
+
+        fireEvent.click(showPassword);
+        expect(password).toHaveAttribute("type", "text");
+        expect(confirmation).toHaveAttribute("type", "password");
+        expect(passwordContainer.getByRole("button", {
+            name: "Hide password"
+        })).toHaveAttribute("aria-pressed", "true");
+
+        fireEvent.click(confirmationContainer.getByRole("button", {
+            name: "Show password"
+        }));
+        expect(confirmation).toHaveAttribute("type", "text");
+
+        fireEvent.click(passwordContainer.getByRole("button", {
+            name: "Hide password"
+        }));
+        expect(password).toHaveAttribute("type", "password");
+        expect(confirmation).toHaveAttribute("type", "text");
+    });
+
     // ROLE SELECTION
 
     it("allows selecting employee and warden roles", () => {
