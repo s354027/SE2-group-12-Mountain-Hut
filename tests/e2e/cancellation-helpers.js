@@ -4,6 +4,33 @@ import { expect } from "./fixtures.js";
 
 const execFileAsync = promisify(execFile);
 
+export async function createBooking(
+  request,
+  { hiker, date, startTime, partySize, dietaryRequirements = [] },
+) {
+  const availability = await checkAvailability(request, {
+    date,
+    startTime,
+    partySize,
+  });
+  expect(availability.available).toBe(true);
+
+  const response = await request.post("/api/bookings/staff", {
+    data: {
+      hiker,
+      slotId: availability.slotId,
+      numberOfPeople: partySize,
+      dietaryRequirements,
+    },
+  });
+  expect(response.status()).toBe(201);
+
+  const booking = await response.json();
+  expect(booking.status).toBe("CONFIRMED");
+
+  return booking;
+}
+
 export function dateInDays(days) {
     const date = new Date();
     date.setDate(date.getDate() + days);

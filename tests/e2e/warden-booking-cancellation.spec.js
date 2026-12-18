@@ -5,6 +5,7 @@ import {
   dateInDays,
   login,
   readBookingFromDb,
+  createBooking,
 } from "./cancellation-helpers.js";
 
 const EMPLOYEE = {
@@ -22,33 +23,6 @@ const DINNER_TIME = "19:15";
 const DINNER_DIETARY_REQUIREMENTS = [
   { allergies: true, description: "1 peanut allergy" },
 ];
-
-async function createBooking(
-  request,
-  { hiker, date, startTime, partySize, dietaryRequirements = [] },
-) {
-  const availability = await checkAvailability(request, {
-    date,
-    startTime,
-    partySize,
-  });
-  expect(availability.available).toBe(true);
-
-  const response = await request.post("/api/bookings/staff", {
-    data: {
-      hiker,
-      slotId: availability.slotId,
-      numberOfPeople: partySize,
-      dietaryRequirements,
-    },
-  });
-  expect(response.status()).toBe(201);
-
-  const booking = await response.json();
-  expect(booking.status).toBe("CONFIRMED");
-
-  return booking;
-}
 
 async function createDemoBooking(request, partySize) {
   return createBooking(request, {
