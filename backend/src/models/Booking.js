@@ -63,6 +63,13 @@ export function defineBooking(sequelize) {
                         : null
                 );
             }
+        },
+
+        // Set whenever staff (not the hiker) last changed this booking
+        // (MH-198), so the update email can say who made the change.
+        modifiedByStaffAt: {
+            type: DataTypes.DATE,
+            allowNull: true
         }
     }, {
         tableName: 'bookings',

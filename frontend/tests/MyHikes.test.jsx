@@ -20,12 +20,13 @@ function renderPage(props = {}) {
   );
 }
 
+// Already departed (MH-156: only started hikes can be confirmed as returned).
 const ongoingHike = {
   id: 1,
   destination: 'Rifugio Quintino Sella',
   route: 'via the Chiaretto lake',
   waypoints: ['Lago Grande di Viso', 'Viso Mozzo'],
-  departureTime: '2099-07-14T06:00:00.000Z',
+  departureTime: '2000-07-14T06:00:00.000Z',
   expectedReturnTime: '2099-07-14T18:00:00.000Z',
   status: 'ONGOING',
 };
@@ -65,7 +66,7 @@ describe('My hikes (MH-20 registered hikes)', () => {
     expect(returnedCard).not.toHaveTextContent('Planned route');
     expect(returnedCard).not.toHaveTextContent('Waypoints');
 
-    expect(container.querySelector('time[datetime="2099-07-14T06:00:00.000Z"]')).toBeInTheDocument();
+    expect(container.querySelector('time[datetime="2000-07-14T06:00:00.000Z"]')).toBeInTheDocument();
     expect(container.querySelector('time[datetime="2099-07-14T18:00:00.000Z"]')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/hikes/mine',
@@ -312,3 +313,185 @@ test.each(['success', 'failure'])(
     expect(fetchMock).toHaveBeenCalledTimes(1);
   },
 );
+
+// MH-156: planned / ongoing / cancelled hikes, and cancelling a planned hike
+
+const plannedHike = {
+  ...ongoingHike,
+  id: 5,
+  destination: 'Punta Gnifetti',
+  departureTime: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+  expectedReturnTime: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+};
+
+const startedHike = {
+  ...ongoingHike,
+  id: 3,
+  destination: 'Lago Chiaretto',
+  departureTime: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+  expectedReturnTime: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+};
+
+const cancelledHike = { ...plannedHike, id: 4, destination: 'Colle del Nivolet', status: 'CANCELLED' };
+
+function mockDialogs(card) {
+  for (const dialog of card.querySelectorAll('dialog')) {
+    dialog.showModal = vi.fn(function () { this.setAttribute('open', ''); });
+    dialog.close = vi.fn(function () { this.removeAttribute('open'); });
+  }
+}
+
+describe('My hikes (MH-156 hike status and cancellation)', () => {
+  test('shows Planned, Ongoing and Cancelled badges', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [plannedHike, startedHike, cancelledHike])));
+    renderPage();
+
+    const planned = await screen.findByRole('article', { name: plannedHike.destination });
+    expect(within(planned).getByText('Planned')).toHaveClass('my-hike-status--planned');
+
+    const started = screen.getByRole('article', { name: startedHike.destination });
+    expect(within(started).getByText('Ongoing')).toHaveClass('my-hike-status--ongoing');
+
+    const cancelled = screen.getByRole('article', { name: cancelledHike.destination });
+    expect(within(cancelled).getByText('Cancelled')).toHaveClass('my-hike-status--cancelled');
+    expect(within(cancelled).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('offers cancellation before departure and safe arrival only after it', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [plannedHike, startedHike])));
+    renderPage();
+
+    const planned = await screen.findByRole('article', { name: plannedHike.destination });
+    expect(within(planned).getByRole('button', { name: 'Cancel hike' })).toBeInTheDocument();
+    expect(within(planned).queryByRole('button', { name: 'Confirm safe arrival' })).not.toBeInTheDocument();
+
+    const started = screen.getByRole('article', { name: startedHike.destination });
+    expect(within(started).queryByRole('button', { name: 'Cancel hike' })).not.toBeInTheDocument();
+    expect(within(started).getByRole('button', { name: 'Confirm safe arrival' })).toBeInTheDocument();
+  });
+
+  test('cancels a planned hike and updates only its card', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(200, [plannedHike, startedHike]))
+      .mockResolvedValueOnce(jsonResponse(200, { ...plannedHike, status: 'CANCELLED' }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    const planned = await screen.findByRole('article', { name: plannedHike.destination });
+    mockDialogs(planned);
+    fireEvent.click(within(planned).getByRole('button', { name: 'Cancel hike' }));
+
+    const dialog = planned.querySelector('dialog.hike-cancel-dialog');
+    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toHaveTextContent('Cancel this hike?');
+
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel hike' }));
+    });
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/hikes/${plannedHike.id}/cancel`,
+      expect.objectContaining({ method: 'PATCH' }),
+    );
+    const updated = screen.getByRole('article', { name: plannedHike.destination });
+    expect(within(updated).getByText('Cancelled')).toBeInTheDocument();
+    expect(within(updated).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('article', { name: startedHike.destination })).getByText('Ongoing'))
+      .toBeInTheDocument();
+  });
+});
+
+// MH-23: party shown on the cards and editable until the hike starts
+describe('My hikes (MH-23 party)', () => {
+  const partyHike = {
+    ...plannedHike,
+    id: 5,
+    destination: 'Rifugio Vittorio Sella',
+    partySize: 3,
+    partyMembers: [{ id: 1, firstName: 'Anna', lastName: 'Rossi', phone: '+39 333 1234567' }],
+  };
+
+  test('shows the party of each hike', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [partyHike, startedHike])));
+    renderPage();
+
+    const card = await screen.findByRole('article', { name: partyHike.destination });
+    expect(within(card).getByRole('heading', { name: 'Party' })).toBeInTheDocument();
+    expect(card).toHaveTextContent('3 people (including the registering hiker)');
+    expect(card).toHaveTextContent('Anna Rossi · +39 333 1234567');
+    expect(card).toHaveTextContent('1 person not named');
+
+    const started = screen.getByRole('article', { name: startedHike.destination });
+    expect(started).toHaveTextContent('Not specified');
+  });
+
+  test('lets the hiker edit the party only before departure', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(200, [partyHike, startedHike, cancelledHike])));
+    renderPage();
+
+    const planned = await screen.findByRole('article', { name: partyHike.destination });
+    expect(within(planned).getByRole('button', { name: 'Edit party' })).toBeInTheDocument();
+
+    const started = screen.getByRole('article', { name: startedHike.destination });
+    expect(within(started).queryByRole('button', { name: /party/i })).not.toBeInTheDocument();
+
+    const cancelled = screen.getByRole('article', { name: cancelledHike.destination });
+    expect(within(cancelled).queryByRole('button', { name: /party/i })).not.toBeInTheDocument();
+  });
+
+  test('updates the card after saving the party', async () => {
+    const updated = {
+      ...partyHike,
+      partySize: 2,
+      partyMembers: [{ id: 9, firstName: 'Marco', lastName: 'Bianchi', phone: null }],
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse(200, [partyHike]))
+      .mockResolvedValueOnce(jsonResponse(200, updated));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    const card = await screen.findByRole('article', { name: partyHike.destination });
+    mockDialogs(card);
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit party' }));
+    const dialog = card.querySelector('dialog.hike-party-dialog');
+
+    fireEvent.change(within(dialog).getByLabelText('Party size (including you)'), { target: { value: '2' } });
+    fireEvent.change(within(dialog).getByLabelText('Party member 1 first name'), { target: { value: 'Marco' } });
+    fireEvent.change(within(dialog).getByLabelText('Party member 1 last name'), { target: { value: 'Bianchi' } });
+    fireEvent.change(within(dialog).getByLabelText('Party member 1 phone'), { target: { value: '' } });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save party' }));
+    });
+
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      `/api/hikes/${partyHike.id}/party`,
+      expect.objectContaining({ method: 'PUT' }),
+    );
+    const refreshed = screen.getByRole('article', { name: partyHike.destination });
+    expect(refreshed).toHaveTextContent('2 people (including the registering hiker)');
+    expect(refreshed).toHaveTextContent('Marco Bianchi');
+    expect(refreshed).not.toHaveTextContent('Anna Rossi');
+  });
+
+  test('keeps the party visible after cancelling the hike', async () => {
+    // The cancel response does not include the party members.
+    const { partyMembers: _omitted, ...cancelResponse } = { ...partyHike, status: 'CANCELLED' };
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse(200, [partyHike]))
+      .mockResolvedValueOnce(jsonResponse(200, cancelResponse)));
+    renderPage();
+
+    const card = await screen.findByRole('article', { name: partyHike.destination });
+    mockDialogs(card);
+    fireEvent.click(within(card).getByRole('button', { name: 'Cancel hike' }));
+    const dialog = card.querySelector('dialog.hike-cancel-dialog');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel hike' }));
+    });
+
+    const updated = screen.getByRole('article', { name: partyHike.destination });
+    expect(within(updated).getByText('Cancelled')).toBeInTheDocument();
+    expect(updated).toHaveTextContent('Anna Rossi');
+  });
+});

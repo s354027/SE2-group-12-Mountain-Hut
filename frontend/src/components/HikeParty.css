@@ -1,0 +1,192 @@
+/* MH-23: party fields (registration / edit) and party summary (cards). */
+
+.hike-party-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid #d8e2d9;
+  border-radius: 12px;
+  background: #f7f8f3;
+}
+
+.hike-party-fields legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0 6px;
+  color: var(--alpine-deep, #18382d);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.hike-party-hint {
+  margin: 0;
+  color: var(--alpine-muted, #60746a);
+  font-size: 0.86rem;
+}
+
+.hike-party-fields .form-label {
+  color: var(--alpine-deep, #18382d);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.hike-party-fields input {
+  min-width: 0;
+  width: 100%;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #cbd9cf;
+  border-radius: 9px;
+  background-color: #fff;
+}
+
+.hike-party-size {
+  max-width: 220px;
+}
+
+.hike-party-members {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hike-party-member {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--alpine-line, #dedfd5);
+  border-radius: 10px;
+  background: #fffefa;
+}
+
+.hike-party-member-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: #e8eee8;
+  color: var(--alpine-forest, #244c3d);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.hike-party-member-field {
+  min-width: 0;
+}
+
+.hike-party-member-remove {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #e3c4b8;
+  border-radius: 9px;
+  background: #fff;
+  color: #a3412c;
+  cursor: pointer;
+}
+
+.hike-party-member-remove:hover:not(:disabled) {
+  background: #fbece6;
+}
+
+.hike-party-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.hike-party-add-button {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+}
+
+.hike-party-add-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Read-only summary shown on hike cards. */
+.hike-party-summary {
+  margin-top: 16px;
+}
+
+.hike-party-summary h2,
+.hike-party-summary h3 {
+  margin: 0 0 5px;
+  color: var(--alpine-muted, #60746a);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.hike-party-summary p {
+  margin: 0;
+  color: var(--alpine-deep, #18382d);
+}
+
+.hike-party-summary-empty {
+  font-style: italic;
+}
+
+.hike-party-summary-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hike-party-summary-members li {
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #f0eee6;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.hike-party-summary-members i {
+  color: var(--alpine-clay, #b76f4d);
+}
+
+.hike-party-summary-members a {
+  color: var(--alpine-forest, #244c3d);
+}
+
+.hike-party-summary-unnamed {
+  margin-top: 6px !important;
+  color: var(--alpine-muted, #60746a) !important;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 720px) {
+  .hike-party-member {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .hike-party-member-field {
+    grid-column: 2;
+  }
+
+  .hike-party-member-number {
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .hike-party-member-remove {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+  }
+}

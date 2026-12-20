@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import AuthLandscape from '../components/AuthLandscape.jsx';
+import PasswordInput from '../components/PasswordInput.jsx';
 
 export default function StaffRegister() {
   const { registerStaff } = useAuth();
@@ -56,7 +57,7 @@ export default function StaffRegister() {
   }
 
   return (
-    <div className="field-guide-search auth-page">
+    <div className="field-guide-search auth-page auth-page--medium">
       <section className="field-guide-hero">
         <section className="auth-card">
           <h1>Add Staff Member</h1>
@@ -115,10 +116,9 @@ export default function StaffRegister() {
             <div className="field-row">
               <div className="field">
                 <label htmlFor="password">Password *</label>
-                <input
+                <PasswordInput
                   id="password"
                   name="password"
-                  type="password"
                   minLength={6}
                   value={formData.password}
                   onChange={handleChange}
@@ -128,10 +128,9 @@ export default function StaffRegister() {
 
               <div className="field">
                 <label htmlFor="confirmPassword">Confirm Password *</label>
-                <input
+                <PasswordInput
                   id="confirmPassword"
                   name="confirmPassword"
-                  type="password"
                   minLength={6}
                   value={formData.confirmPassword}
                   onChange={handleChange}

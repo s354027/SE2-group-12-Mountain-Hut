@@ -1,0 +1,203 @@
+// MH-168: integration tests for "PATCH /api/bookings/:id/staff", letting
+// staff (MH-13) change a reservation's party size and dietary requirements,
+// re-allocating tables via the MH-01 rules.
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vitest';
+import { login as loginWithPassword, expectRoleRestricted } from '../helpers/apiBrowser.js';
+import { startTestApp } from '../helpers/testApp.js';
+import { createBookingTestUsers, createActiveBooking, createSlotWithTables, TEST_PASSWORD } from '../helpers/bookingFixtures.js';
+
+vi.mock('../../src/services/emailService.js', () => ({
+  sendBookingModification: vi.fn().mockResolvedValue(true),
+  sendBookingConfirmation: vi.fn().mockResolvedValue(true),
+  verifyTransporter: vi.fn()
+}));
+
+const { sendBookingModification } = await import('../../src/services/emailService.js');
+
+let testApp;
+let models;
+let baseUrl;
+let hiker;
+let employee;
+let warden;
+let slot;
+let smallCapacitySlot;
+
+beforeAll(async () => {
+  testApp = await startTestApp('mh-staff-modify-');
+  ({ models, baseUrl } = testApp);
+
+  ({ hiker, employee, warden } = await createBookingTestUsers(models, testApp.hashPassword));
+
+  ({ slot } = await createSlotWithTables(models, {
+    date: '2030-08-20',
+    totalCapacity: 8,
+    tableSeats: [4, 4]
+  }));
+
+  ({ slot: smallCapacitySlot } = await createSlotWithTables(models, {
+    date: '2030-08-21',
+    totalCapacity: 2,
+    tableSeats: [2],
+    startTableNumber: 3
+  }));
+});
+
+beforeEach(async () => {
+  await models.BookingTable.destroy({ where: {} });
+  await models.Booking.destroy({ where: {} });
+});
+
+afterAll(async () => {
+  await testApp.stop();
+});
+
+async function login(email) {
+  return loginWithPassword(baseUrl, email, TEST_PASSWORD);
+}
+
+async function patchAsStaff(bookingId, body) {
+  const employeeBrowser = await login(employee.email);
+  return employeeBrowser('PATCH', `/api/bookings/${bookingId}/staff`, body);
+}
+
+describe('PATCH /api/bookings/:id/staff (MH-168)', () => {
+  it('lets an employee change the party size, re-allocating tables', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    const response = await patchAsStaff(created.id, { numberOfPeople: 5 });
+
+    expect(response.status).toBe(200);
+    expect(response.data).toMatchObject({
+      id: created.id,
+      slotId: slot.id,
+      numberOfPeople: 5,
+      status: 'CONFIRMED'
+    });
+    const totalAllocated = response.data.tables.reduce(
+      (sum, table) => sum + table.allocatedSeats,
+      0
+    );
+    expect(totalAllocated).toBe(5);
+    // MH-203: the booking is flagged as staff-modified.
+    expect(response.data.modifiedByStaffAt).not.toBeNull();
+
+    // MH-198: the hiker is notified of the staff-made change.
+    expect(sendBookingModification).toHaveBeenCalledWith(
+      hiker.email,
+      `${hiker.firstName} ${hiker.lastName}`,
+      created.id,
+      '20/08/2030',
+      '12:00',
+      '13:30',
+      5,
+      null,
+      true,
+    );
+  });
+
+  it('lets an employee change allergy and dietary requirements without moving tables', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    const response = await patchAsStaff(created.id, {
+      allergyFlag: true,
+      allergyDescription: 'Peanuts',
+      dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.data).toMatchObject({
+      numberOfPeople: 2,
+      allergyFlag: true,
+      allergyDescription: 'Peanuts',
+      dietaryRequirements: [{ allergies: true, description: 'Peanuts' }]
+    });
+    expect(response.data.tables.map((table) => table.tableNumber)).toEqual(
+      created.tables.map((table) => table.tableNumber)
+    );
+    // MH-203: the booking is flagged as staff-modified even without reallocation.
+    expect(response.data.modifiedByStaffAt).not.toBeNull();
+  });
+
+  it('rejects when there is not enough capacity for the larger party', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: smallCapacitySlot.id, numberOfPeople: 2 });
+
+    const response = await patchAsStaff(created.id, { numberOfPeople: 3 });
+
+    expect(response.status).toBe(409);
+    expect(response.data.error).toMatch(/capacity/i);
+  });
+
+  it('rejects modifying a booking of a slot that has already started', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    const startedSlot = await models.Slot.create({
+      date: '2020-01-01',
+      startTime: '12:00',
+      duration: 90,
+      meal: 'LUNCH',
+      totalCapacity: 8,
+      status: 'OPEN'
+    });
+    await models.Booking.update(
+      { slotId: startedSlot.id },
+      { where: { id: created.id } }
+    );
+
+    const response = await patchAsStaff(created.id, { numberOfPeople: 3 });
+
+    expect(response.status).toBe(409);
+    expect(response.data.error).toBe('Slot has already started');
+  });
+
+  it('lets a warden perform the same staff modification (MH-195)', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    const wardenBrowser = await login(warden.email);
+    const response = await wardenBrowser('PATCH', `/api/bookings/${created.id}/staff`, { numberOfPeople: 4 });
+
+    expect(response.status).toBe(200);
+    expect(response.data.numberOfPeople).toBe(4);
+  });
+
+  it('rejects an unauthenticated request and a hiker (401/403)', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    await expectRoleRestricted({
+      baseUrl,
+      deniedBrowser: hikerBrowser,
+      method: 'PATCH',
+      path: `/api/bookings/${created.id}/staff`,
+      body: { numberOfPeople: 3 }
+    });
+  });
+
+  it('rejects a slotId field, which staff cannot change here (400)', async () => {
+    const hikerBrowser = await login(hiker.email);
+    const created = await createActiveBooking(hikerBrowser, { slotId: slot.id, numberOfPeople: 2 });
+
+    const response = await patchAsStaff(created.id, { slotId: smallCapacitySlot.id });
+
+    expect(response.status).toBe(400);
+  });
+
+  it('returns 404 for a non-existent booking', async () => {
+    const response = await patchAsStaff(999999, { numberOfPeople: 3 });
+
+    expect(response.status).toBe(404);
+  });
+});

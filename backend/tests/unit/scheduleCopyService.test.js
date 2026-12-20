@@ -11,7 +11,9 @@ const {
     destroySlotTables,
     countBookings,
     findAllBookings,
-    destroyMenus
+    destroyMenus,
+    findAllMenus,
+    bulkCreateMenus
 } = vi.hoisted(() => ({
     transaction: vi.fn(),
     findAllSlots: vi.fn(),
@@ -22,7 +24,9 @@ const {
     destroySlotTables: vi.fn(),
     countBookings: vi.fn(),
     findAllBookings: vi.fn(),
-    destroyMenus: vi.fn()
+    destroyMenus: vi.fn(),
+    findAllMenus: vi.fn(),
+    bulkCreateMenus: vi.fn()
 }));
 vi.mock("../../src/db/index.js", () => ({
     sequelize: { transaction },
@@ -43,7 +47,9 @@ vi.mock("../../src/db/index.js", () => ({
             findAll: findAllBookings
         },
         Menu: {
-            destroy: destroyMenus
+            destroy: destroyMenus,
+            findAll: findAllMenus,
+            bulkCreate: bulkCreateMenus
         }
     }
 }));
@@ -341,10 +347,16 @@ describe("copyWeekSchedule - schedule copying", () => {
                     meal: "LUNCH",
                     totalCapacity: 10,
                     status: "OPEN",
-                    tableIds: [1, 2]
-                }]
+                    tableIds: [1, 2],
+                    menuCount: 0
+                }],
+                copiedMenus: 0
             }]
         });
+
+        // MH-154: without copyMenus the menus are neither read nor created
+        expect(findAllMenus).not.toHaveBeenCalled();
+        expect(bulkCreateMenus).not.toHaveBeenCalled();
     });
 
     // Copies all slots while preserving their individual properties.
@@ -820,5 +832,146 @@ describe("copyWeekSchedule - schedule copying", () => {
 
         expect(result.weeks[0].createdSlots[0].tableIds)
             .toEqual([]);
+    });
+});
+
+describe("copyWeekSchedule - menus (MH-154)", () => {
+
+    const mockTransaction = {};
+    const EMPLOYEE_ID = 7;
+
+    const lunch = {
+        id: 1, date: "2030-07-03", startTime: "12:00:00", duration: 90,
+        meal: "LUNCH", totalCapacity: 10, status: "OPEN", tables: [{ id: 1 }]
+    };
+    const dinner = {
+        id: 2, date: "2030-07-03", startTime: "19:00:00", duration: 90,
+        meal: "DINNER", totalCapacity: 8, status: "OPEN", tables: []
+    };
+
+    let nextSlotId;
+
+    beforeEach(() => {
+        vi.resetAllMocks();
+        transaction.mockImplementation((_options, callback) => callback(mockTransaction));
+        nextSlotId = 100;
+        createSlot.mockImplementation(async (data) => ({ id: nextSlotId++, ...data }));
+    });
+
+    it("rejects a non-boolean copyMenus", async () => {
+        await expect(copyWeekSchedule({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: "true",
+            managerId: EMPLOYEE_ID
+        })).rejects.toMatchObject({ status: 400, message: "copyMenus must be a boolean" });
+
+        expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it("requires a valid managerId when copying menus", async () => {
+        await expect(copyWeekSchedule({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: true
+        })).rejects.toMatchObject({ status: 400 });
+
+        expect(transaction).not.toHaveBeenCalled();
+    });
+
+    it("copies each slot's menus as independent copies owned by the employee", async () => {
+        findAllSlots
+            .mockResolvedValueOnce([lunch, dinner])
+            .mockResolvedValueOnce([]);
+        findAllMenus.mockResolvedValue([
+            { id: 11, slotId: 1, managerId: 3, description: "**Polenta**", price: "15.00" },
+            { id: 12, slotId: 1, managerId: 3, description: "Kids menu", price: null }
+        ]);
+
+        const result = await copyWeekSchedule({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: true,
+            managerId: EMPLOYEE_ID
+        });
+
+        expect(findAllMenus).toHaveBeenCalledTimes(1);
+        expect(findAllMenus).toHaveBeenCalledWith({
+            where: { slotId: { [Op.in]: [1, 2] } },
+            order: [["id", "ASC"]],
+            transaction: mockTransaction
+        });
+
+        // Only the lunch slot has menus: one bulkCreate, on the new slot id
+        expect(bulkCreateMenus).toHaveBeenCalledTimes(1);
+        expect(bulkCreateMenus).toHaveBeenCalledWith([
+            { slotId: 100, managerId: EMPLOYEE_ID, description: "**Polenta**", price: "15.00" },
+            { slotId: 100, managerId: EMPLOYEE_ID, description: "Kids menu", price: null }
+        ], { transaction: mockTransaction });
+
+        const [week] = result.weeks;
+        expect(week.copiedMenus).toBe(2);
+        expect(week.createdSlots.map((slot) => slot.menuCount)).toEqual([2, 0]);
+    });
+
+    it("copies the menus onto every target week", async () => {
+        findAllSlots
+            .mockResolvedValueOnce([lunch])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([]);
+        findAllMenus.mockResolvedValue([
+            { id: 11, slotId: 1, managerId: 3, description: "Polenta", price: null }
+        ]);
+
+        const result = await copyWeekSchedule({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-15", "2030-07-08"],
+            copyMenus: true,
+            managerId: EMPLOYEE_ID
+        });
+
+        expect(bulkCreateMenus).toHaveBeenCalledTimes(2);
+        expect(bulkCreateMenus.mock.calls.map(([rows]) => rows[0].slotId)).toEqual([100, 101]);
+        expect(result.weeks.map((week) => [week.weekStart, week.copiedMenus])).toEqual([
+            ["2030-07-08", 1],
+            ["2030-07-15", 1]
+        ]);
+    });
+
+    it("copies no menu when the source week has none", async () => {
+        findAllSlots
+            .mockResolvedValueOnce([lunch])
+            .mockResolvedValueOnce([]);
+        findAllMenus.mockResolvedValue([]);
+
+        const result = await copyWeekSchedule({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: true,
+            managerId: EMPLOYEE_ID
+        });
+
+        expect(bulkCreateMenus).not.toHaveBeenCalled();
+        expect(result.weeks[0].copiedMenus).toBe(0);
+    });
+
+    it("does not copy menus when a target week has active bookings", async () => {
+        findAllSlots
+            .mockResolvedValueOnce([lunch])
+            .mockResolvedValueOnce([{ id: 50 }]);
+        findAllMenus.mockResolvedValue([
+            { id: 11, slotId: 1, managerId: 3, description: "Polenta", price: null }
+        ]);
+        countBookings.mockResolvedValue(1);
+
+        await expect(copyWeekSchedule({
+            sourceWeekStart: "2030-07-01",
+            targetWeekStarts: ["2030-07-08"],
+            copyMenus: true,
+            managerId: EMPLOYEE_ID
+        })).rejects.toMatchObject({ status: 409 });
+
+        expect(createSlot).not.toHaveBeenCalled();
+        expect(bulkCreateMenus).not.toHaveBeenCalled();
     });
 });

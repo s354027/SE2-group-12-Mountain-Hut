@@ -1,17 +1,57 @@
 import { Op } from 'sequelize';
 import { models } from '../db/index.js';
+import { ACTIVE_BOOKING_STATUSES } from './slotStatus.js';
 
 /**
- * Retrieves all available tables for a given time slot,
- * calculating the remaining seats for each table (Table Sharing management - MH-01).
- * 
- * @param {number} slotId - Time slot ID
- * @returns {Promise<Array>} Array of table objects with residual capacity (.seats)
+ * Calculates the occupancy and remaining capacity of every
+ * table assigned to a slot, including fully occupied tables.
+ *
+ * @param {Array} slotTables - Tables assigned to the slot
+ * @param {Array} activeBookings - Bookings that still hold seats
+ * @returns {Array} Table availability details
  */
-export async function findFreeTables(slotId, { transaction, excludeBookingId } = {}) {
-  const { DiningTable, Slot, Booking } = models;
+export function calculateTableAvailability(slotTables, activeBookings) {
+  const occupiedSeatsMap = {};
 
-  // 1. Retrieve all tables associated with the specified slot
+  // Calculate the occupied seats for each table.
+  for (const booking of activeBookings) {
+    for (const table of booking.tables) {
+      const seats = table.BookingTable?.allocatedSeats;
+
+      if (!Number.isInteger(seats) || seats < 1) {
+        throw new Error('Invalid booking table allocation');
+      }
+
+      occupiedSeatsMap[table.id] =
+        (occupiedSeatsMap[table.id] ?? 0) + seats;
+    }
+  }
+
+  // Include all assigned tables, even when fully occupied.
+  return slotTables.map(table => {
+    const rawTable = table.get({ plain: true });
+    const occupiedSeats = occupiedSeatsMap[rawTable.id] || 0;
+    const freeSeats = Math.max(0, rawTable.seats - occupiedSeats);
+
+    return {
+      id: rawTable.id,
+      tableNumber: rawTable.tableNumber,
+      totalSeats: rawTable.seats,
+      occupiedSeats,
+      seats: freeSeats,
+      availableSeats: freeSeats
+    };
+  });
+}
+
+/**
+ * Retrieves tables with available seats for a given time slot.
+ *
+ * @param {number} slotId - Time slot ID
+ * @returns {Promise<Array>} Tables with residual capacity
+ */
+export async function findFreeTables( slotId, { transaction, excludeBookingId } = {} ) {
+  const { DiningTable, Slot, Booking } = models;
   const slotWithTables = await Slot.findByPk(slotId, {
     include: [
       {
@@ -23,16 +63,18 @@ export async function findFreeTables(slotId, { transaction, excludeBookingId } =
     transaction
   });
 
-  if (!slotWithTables || !slotWithTables.tables || slotWithTables.tables.length === 0) {
+  if (
+    !slotWithTables ||
+    !slotWithTables.tables ||
+    slotWithTables.tables.length === 0
+  ) {
     return [];
   }
 
-  const slotTables = slotWithTables.tables;
-
-  // 2. Find active bookings (PENDING / CONFIRMED) for this slot
+  // Retrieve bookings that still occupy seats.
   const bookingWhere = {
     slotId,
-    status: { [Op.in]: ['PENDING', 'CONFIRMED'] }
+    status: { [Op.in]: ACTIVE_BOOKING_STATUSES }
   };
 
   if (Number.isSafeInteger(excludeBookingId)) {
@@ -54,39 +96,9 @@ export async function findFreeTables(slotId, { transaction, excludeBookingId } =
     transaction
   });
 
-  // 3. Calculate the occupied seats for each table in the slot
-  const occupiedSeatsMap = {};
-
-  for (const booking of activeBookings) {
-    for (const table of booking.tables) {
-      const seats = table.BookingTable?.allocatedSeats;
-
-      if (!Number.isInteger(seats) || seats < 1) {
-        throw new Error('Invalid booking table allocation');
-      }
-
-      occupiedSeatsMap[table.id] =
-        (occupiedSeatsMap[table.id] ?? 0) + seats;
-    }
-  }
-
-  // 4. Map the slot tables with the remaining capacity (Table Sharing)
-  const availableTables = slotTables
-    .map(table => {
-      const rawTable = table.get({ plain: true });
-      const occupiedSeats = occupiedSeatsMap[rawTable.id] || 0;
-      const freeSeats = Math.max(0, rawTable.seats - occupiedSeats);
-
-      return {
-        id: rawTable.id,
-        tableNumber: rawTable.tableNumber,
-        totalSeats: rawTable.seats,
-        occupiedSeats: occupiedSeats,
-        seats: freeSeats,          // Residual free seats (used by partySplit)
-        availableSeats: freeSeats
-      };
-    })
-    .filter(table => table.seats > 0); // Consider only tables with at least 1 free seat
-
-  return availableTables;
+  // Booking allocation only needs tables with free seats.
+  return calculateTableAvailability(
+    slotWithTables.tables,
+    activeBookings
+  ).filter(table => table.seats > 0);
 }

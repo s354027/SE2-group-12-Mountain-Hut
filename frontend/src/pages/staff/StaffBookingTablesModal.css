@@ -1,0 +1,158 @@
+.staff-booking-tables-modal .modal-dialog {
+  max-width: 640px;
+  margin: 1rem auto;
+  padding: 0 12px;
+}
+
+.staff-booking-tables-modal .modal-content {
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid var(--alpine-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(20, 45, 32, 0.24);
+}
+
+.staff-booking-tables-modal .modal-header {
+  align-items: flex-start;
+  padding: 20px 24px 14px;
+}
+
+.staff-booking-tables-modal .modal-title {
+  color: var(--alpine-deep);
+}
+
+.staff-booking-tables-summary {
+  margin: 5px 0 0;
+  color: var(--alpine-muted);
+  font-size: 0.9rem;
+}
+
+.staff-booking-tables-modal form {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.staff-booking-tables-body {
+  display: grid;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.staff-booking-tables-hint {
+  margin: 0;
+  color: var(--alpine-muted);
+  font-size: 0.88rem;
+}
+
+.staff-booking-tables-list {
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.staff-booking-tables-list li > label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--alpine-line);
+  border-radius: 10px;
+  background: #fffefa;
+}
+
+.staff-booking-tables-list li > label > span {
+  display: grid;
+  gap: 3px;
+}
+
+.staff-booking-tables-list strong {
+  color: var(--alpine-deep);
+}
+
+.staff-booking-tables-list small {
+  color: var(--alpine-muted);
+}
+
+.staff-booking-tables-list input {
+  width: 84px;
+  min-height: 38px;
+  text-align: center;
+}
+
+.staff-booking-tables-count {
+  justify-self: end;
+  margin: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  color: #8d2927;
+  background: #fde5e5;
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.staff-booking-tables-count.is-valid {
+  color: var(--alpine-forest);
+  background: #e8eee8;
+}
+
+.staff-booking-tables-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e6b8b7;
+  border-radius: 8px;
+  color: #8d2927;
+  background: #fff4f3;
+}
+
+.staff-booking-tables-footer {
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 24px 20px;
+}
+
+.staff-booking-tables-modal .btn.staff-booking-tables-save-button {
+  border: 1px solid var(--alpine-forest);
+  color: #fff;
+  background: var(--alpine-forest);
+  font-weight: 700;
+}
+
+.staff-booking-tables-modal .btn.staff-booking-tables-save-button:hover:not(:disabled) {
+  border-color: var(--alpine-deep);
+  color: #fff;
+  background: var(--alpine-deep);
+}
+
+.staff-booking-tables-modal .btn.staff-booking-tables-save-button:disabled {
+  border-color: #cbdcc9;
+  color: var(--alpine-muted);
+  background: #e6efe5;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .staff-booking-tables-modal .modal-dialog {
+    margin: 0.5rem auto;
+    padding: 0 8px;
+  }
+
+  .staff-booking-tables-modal .modal-content {
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .staff-booking-tables-modal .modal-header,
+  .staff-booking-tables-footer {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+}

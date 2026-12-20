@@ -1,0 +1,156 @@
+.occupancy-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 48px) 24px;
+  color: var(--alpine-deep);
+}
+.occupancy-header { margin-bottom: 24px; }
+.occupancy-eyebrow {
+  color: var(--alpine-clay);
+  font-size: .74rem;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+.occupancy-header h1 { margin: 8px 0; }
+.occupancy-header p, .occupancy-card-header p, .occupancy-empty {
+  color: var(--alpine-muted);
+  margin: 0;
+}
+.occupancy-controls, .occupancy-card, .occupancy-empty, .occupancy-error {
+  border: 1px solid var(--alpine-line);
+  border-radius: 14px;
+  background: #fffefa;
+  padding: 20px;
+}
+.occupancy-control-row, .occupancy-period, .occupancy-card-header,
+.occupancy-seat-counts, .occupancy-table-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.occupancy-control-row { justify-content: flex-start; }
+.occupancy-controls button, .occupancy-error button, .occupancy-date-label input {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid #cbd8cf;
+  border-radius: 8px;
+  color: var(--alpine-deep);
+  background: #fff;
+  font: inherit;
+}
+.occupancy-controls button, .occupancy-error button { font-weight: 600; cursor: pointer; }
+.occupancy-controls button:hover, .occupancy-error button:hover { border-color: var(--alpine-forest); }
+.occupancy-controls button:focus-visible, .occupancy-error button:focus-visible,
+.occupancy-date-label input:focus-visible { outline: 2px solid var(--alpine-forest); outline-offset: 2px; }
+.occupancy-view-switch { display: flex; gap: 4px; }
+.occupancy-view-switch button[aria-pressed='true'] {
+  background: var(--alpine-forest);
+  color: #fff;
+  border-color: var(--alpine-forest);
+}
+.occupancy-date-label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; }
+.occupancy-period { flex-wrap: nowrap; border-top: 1px solid var(--alpine-line); margin-top: 16px; padding-top: 16px; }
+.occupancy-period p { text-align: center; margin: 0; font-weight: 700; }
+.occupancy-period button { flex-shrink: 0; font-size: 1.35rem; line-height: 1; }
+.occupancy-results { margin-top: 24px; }
+.occupancy-day + .occupancy-day { margin-top: 28px; }
+.occupancy-day h2 { font-size: 1.25rem; margin-bottom: 14px; }
+.occupancy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.occupancy-card { min-width: 0; }
+.occupancy-card-header { align-items: flex-start; margin-bottom: 18px; }
+.occupancy-card h3 { font-size: 1.12rem; margin: 0 0 4px; }
+.occupancy-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.occupancy-badge { border-radius: 999px; padding: 4px 10px; background: #e7e9e3; color: #354138; font-size: .78rem; font-weight: 700; }
+.occupancy-badge-full { color: #8c2824; background: #f9e3df; }
+.occupancy-seat-counts { font-size: .9rem; margin-bottom: 8px; }
+.occupancy-progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  background: #e3ebe3;
+  color: var(--alpine-forest);
+}
+.occupancy-progress::-webkit-progress-bar { background: #e3ebe3; border-radius: 999px; }
+.occupancy-progress::-webkit-progress-value { background: var(--alpine-forest); border-radius: 999px; }
+.occupancy-progress::-moz-progress-bar { background: var(--alpine-forest); border-radius: 999px; }
+.occupancy-table-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--alpine-line); }
+.occupancy-table-section h4 { font-size: 1rem; margin: 0 0 12px; }
+.occupancy-table-section p { color: var(--alpine-muted); margin: 0; }
+.occupancy-tables { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.occupancy-tables li { border: 1px solid var(--alpine-line); background: #fff; padding: 12px; border-radius: 8px; }
+.occupancy-table-heading { margin-bottom: 8px; }
+.occupancy-error { color: #8c2824; }
+@media (max-width: 600px) {
+  .occupancy-page { padding: 20px 8px; }
+  .occupancy-controls, .occupancy-card { padding: 14px; }
+  .occupancy-period p { font-size: .9rem; }
+  .occupancy-date-label input { min-width: 0; max-width: 100%; }
+}
+
+/* Compact, responsive occupancy dashboard. */
+.occupancy-page { max-width: 1240px; padding-top: clamp(20px, 3vw, 36px); }
+.occupancy-header { margin-bottom: 20px; }
+.occupancy-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 16px; }
+.occupancy-control-row { gap: 8px; }
+.occupancy-view-switch { padding: 3px; border: 1px solid var(--alpine-line); border-radius: 10px; background: #edf1ec; }
+.occupancy-view-switch button { border-color: transparent; background: transparent; min-height: 34px; padding: 5px 12px; }
+.occupancy-period { border: 0; margin: 0; padding: 0; flex: 1 1 290px; max-width: 490px; gap: 10px; }
+.occupancy-period p { flex: 1; font-size: .88rem; line-height: 1.4; }
+.occupancy-period button { width: 40px; min-height: 40px; padding: 5px; }
+.occupancy-results { margin-top: 20px; }
+.occupancy-summary { margin-bottom: 24px; }
+.occupancy-summary-heading { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; margin-bottom: 10px; }
+.occupancy-summary-heading h2 { font-size: 1.12rem; margin: 0; }
+.occupancy-summary-heading p { color: var(--alpine-muted); font-size: .78rem; margin: 0; }
+.occupancy-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.occupancy-metric { background: #fffefa; border: 1px solid var(--alpine-line); border-radius: 12px; padding: 14px 16px; min-width: 0; box-shadow: 0 2px 8px #18382d06; }
+.occupancy-metric dt { color: var(--alpine-muted); font-size: .83rem; font-weight: 600; }
+.occupancy-metric dd { font-size: clamp(1.45rem, 3vw, 2rem); font-weight: 700; line-height: 1.3; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.occupancy-metric .occupancy-metric-note { margin: 0; font-weight: 400; color: var(--alpine-muted); font-size: .75rem; line-height: 1.3; display: block; }
+.occupancy-day h2 { font-size: 1.1rem; font-weight: 700; margin: 0 0 10px; }
+.occupancy-day + .occupancy-day { margin-top: 20px; }
+.occupancy-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); align-items: start; gap: 14px; }
+.occupancy-card { padding: 16px; border-top: 3px solid var(--alpine-forest); box-shadow: 0 3px 14px #18382d08; }
+.occupancy-card[data-full='true'] { border-top-color: #9c3934; }
+.occupancy-card-header { margin-bottom: 12px; }
+.occupancy-card h3 { font-weight: 700; margin-bottom: 3px; }
+.occupancy-card-header p { font-size: .83rem; }
+.occupancy-badge-available { color: #244c3d; background: #e3eee5; }
+.occupancy-badge-high { color: #805112; background: #f9edce; }
+.occupancy-seat-progress { --occupancy-fill: var(--alpine-forest); }
+.occupancy-seat-progress[data-level='high'] { --occupancy-fill: #a76a1b; }
+.occupancy-seat-progress[data-level='full'] { --occupancy-fill: #9c3934; }
+.occupancy-seat-counts { gap: 4px 8px; margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+.occupancy-progress { height: 9px; color: var(--occupancy-fill); }
+.occupancy-progress::-webkit-progress-value { background: var(--occupancy-fill); }
+.occupancy-progress::-moz-progress-bar { background: var(--occupancy-fill); }
+.occupancy-percent { display: block; margin-top: 4px; font-size: .75rem; font-weight: 600; text-align: right; color: var(--alpine-muted); }
+.occupancy-table-section { margin-top: 13px; padding-top: 12px; }
+.occupancy-table-section h4 { display: flex; align-items: center; gap: 8px; font-weight: 700; margin-bottom: 10px; }
+.occupancy-table-count { font-size: .73rem; font-weight: 600; color: var(--alpine-muted); background: #edf1ec; padding: 1px 7px; border-radius: 999px; }
+.occupancy-tables { grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 8px; }
+.occupancy-tables li { min-width: 0; padding: 10px; background: #fff; }
+.occupancy-table-heading { gap: 4px; margin-bottom: 6px; font-size: .86rem; }
+.occupancy-tables .occupancy-seat-counts { font-size: .78rem; }
+.occupancy-tables .occupancy-progress { height: 6px; }
+.occupancy-tables .occupancy-percent { font-size: .69rem; }
+.occupancy-tables .occupancy-badge { font-size: .66rem; padding: 2px 6px; }
+.occupancy-empty { padding: 14px 16px; font-size: .88rem; }
+@media (max-width: 780px) {
+  .occupancy-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .occupancy-period { max-width: none; flex-basis: 100%; }
+  .occupancy-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .occupancy-metric { padding: 10px; }
+  .occupancy-metrics { gap: 8px; }
+  .occupancy-tables { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
+  .occupancy-control-row { gap: 6px; }
+  .occupancy-controls button { padding: 6px 10px; }
+}

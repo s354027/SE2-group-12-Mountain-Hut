@@ -247,3 +247,101 @@ test('returns to the previous page using the My Hikes button', async () => {
 
   expect(fetchMock).not.toHaveBeenCalled();
 });
+// MH-23: optional party size and partial list of known party members
+describe('party members', () => {
+  function setPartySize(value) {
+    type('Party size (including you)', value);
+  }
+
+  function addMember(number, { firstName = '', lastName = '', phone = '' }) {
+    fireEvent.click(screen.getByRole('button', { name: 'Add party member' }));
+    type(`Party member ${number} first name`, firstName);
+    type(`Party member ${number} last name`, lastName);
+    type(`Party member ${number} phone`, phone);
+  }
+
+  test('sends the party size and the known members with the hike', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { id: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fillForm();
+    setPartySize('4');
+    addMember(1, { firstName: ' Anna ', lastName: 'Rossi', phone: '+39 333 1234567' });
+    addMember(2, { firstName: 'Marco', lastName: 'Bianchi' });
+    submitForm();
+
+    await screen.findByRole('heading', { name: 'My hikes stub' });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(
+      expect.objectContaining({
+        partySize: 4,
+        members: [
+          { firstName: 'Anna', lastName: 'Rossi', phone: '+39 333 1234567' },
+          { firstName: 'Marco', lastName: 'Bianchi', phone: null },
+        ],
+      }),
+    );
+  });
+
+  test('sends only the party size when no member is known', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { id: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fillForm();
+    setPartySize('3');
+    submitForm();
+
+    await screen.findByRole('heading', { name: 'My hikes stub' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.partySize).toBe(3);
+    expect(body.members).toEqual([]);
+  });
+
+  test('does not send any party information when the party size is empty', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(201, { id: 1 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fillForm();
+    submitForm();
+
+    await screen.findByRole('heading', { name: 'My hikes stub' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).not.toHaveProperty('partySize');
+    expect(body).not.toHaveProperty('members');
+  });
+
+  test.each([
+    ['an invalid party size', () => setPartySize('0'), 'Party size must be a whole number between 1 and 50.'],
+    [
+      'a member without a last name',
+      () => {
+        setPartySize('3');
+        addMember(1, { firstName: 'Anna' });
+      },
+      'Enter first and last name for every party member.',
+    ],
+    [
+      'members left after reducing the party size',
+      () => {
+        setPartySize('3');
+        addMember(1, { firstName: 'Anna', lastName: 'Rossi' });
+        addMember(2, { firstName: 'Marco', lastName: 'Bianchi' });
+        setPartySize('2');
+      },
+      'A party of 2 can list at most 1 other person (the party size includes you).',
+    ],
+  ])('shows an error and does not submit with %s', async (_label, fillParty, message) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+
+    fillForm();
+    fillParty();
+    submitForm();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

@@ -158,6 +158,17 @@ describe("GET /api/hikes/active — content", () => {
     expect(response.data[0].status).toBe("ONGOING");
   });
 
+  // MH-156: a hike cancelled by the hiker before departure is no longer monitored
+  it("does not return hikes cancelled by the hiker", async () => {
+    const ongoing = await createHike(users.hiker.id, { destination: "Colle del Nivolet" });
+    await createHike(users.hiker.id, { destination: "Lago Chiaretto", status: "CANCELLED" });
+
+    const response = await getActiveHikesAs(users.employee);
+
+    expect(response.status).toBe(200);
+    expect(response.data.map((hike) => hike.id)).toEqual([ongoing.id]);
+  });
+
   it("includes destination, route, intermediate points and times of each hike", async () => {
     const hike = await createHike(users.hiker.id, {
       destination: "Monte Viso",

@@ -24,7 +24,8 @@ async function loginAsEmployee(page) {
 }
 
 async function findAvailableTable(page) {
-    await page.goto("/staff/bookings/new");
+    await page.goto("/staff/bookings");
+    await page.getByRole("link", { name: "Create booking" }).click();
     await expect(page.getByRole("heading", { name: "Reserve for a hiker" })).toBeVisible();
     await page.getByLabel("Date").fill(tomorrowDate());
     await page.getByLabel("Arrival time").fill("12:00");

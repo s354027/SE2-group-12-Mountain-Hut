@@ -6,6 +6,7 @@ import { parseMenuMarkdown } from './menuMarkdown.js';
 
 const BLOCK_TAGS = new Set(['DIV', 'P', 'BLOCKQUOTE', 'SECTION', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI']);
 const LIST_TAGS = new Set(['UL', 'OL']);
+const DEFAULT_STYLE = Object.freeze({ bold: false, italic: false });
 
 function escapeHtml(text) {
   return String(text)
@@ -59,12 +60,15 @@ function isItalic(element) {
 
 // Keeps spaces outside the markers: "** soup **" would not be read back as bold.
 function wrap(marker, content) {
-  if (!content.trim()) return content;
-  const [, lead, core, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(content);
+  const trimmedStart = content.trimStart();
+  const core = trimmedStart.trimEnd();
+  if (!core) return content;
+  const lead = content.slice(0, content.length - trimmedStart.length);
+  const trail = trimmedStart.slice(core.length);
   return `${lead}${marker}${core}${marker}${trail}`;
 }
 
-function inlineToMarkdown(node, style = { bold: false, italic: false }) {
+function inlineToMarkdown(node, style = DEFAULT_STYLE) {
   if (node.nodeType === 3) return node.nodeValue.replaceAll(' ', ' ');
   if (node.nodeType !== 1) return '';
   if (node.tagName === 'BR') return '\n';
@@ -98,7 +102,7 @@ function listToLines(list, depth) {
           ? inlineToMarkdown(node)
           : blockToLines(node).join(' ')))
         .join('')
-        .replace(/\s*\n\s*/g, ' ')
+        .replace(/\s+/g, (whitespace) => (whitespace.includes('\n') ? ' ' : whitespace))
         .trim();
       lines.push(`${'  '.repeat(depth)}- ${text}`);
       for (const nested of child.childNodes) {

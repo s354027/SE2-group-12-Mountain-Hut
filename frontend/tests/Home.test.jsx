@@ -3,23 +3,33 @@ import { vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../src/App.jsx';
 import { AuthProvider } from '../src/auth/AuthContext.jsx';
+import { AlertsProvider } from '../src/alerts/AlertsContext.jsx';
 
 function stubSession(user) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(
-      user
-        ? { ok: true, status: 200, json: async () => user }
-        : { ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) },
-    ),
-  );
+  vi.stubGlobal('fetch', vi.fn((url) => {
+    if (url === '/api/auth/me') {
+      return Promise.resolve(
+        user
+          ? { ok: true, status: 200, json: async () => user }
+          : { ok: false, status: 401, json: async () => ({ error: 'Unauthorized' }) },
+      );
+    }
+
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: async () => [],
+    });
+  }));
 }
 
 const renderHome = () =>
   render(
     <MemoryRouter initialEntries={['/']}>
       <AuthProvider>
-        <App />
+        <AlertsProvider>
+          <App />
+        </AlertsProvider>
       </AuthProvider>
     </MemoryRouter>,
   );

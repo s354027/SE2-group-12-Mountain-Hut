@@ -38,3 +38,17 @@ export async function login(baseUrl, email, password) {
   expect(response.status).toBe(200);
   return browser;
 }
+
+/**
+ * Checks that a staff-only endpoint rejects an unauthenticated request
+ * with 401, and a request from a signed-in but unauthorized user (e.g. a
+ * hiker) with 403.
+ */
+export async function expectRoleRestricted({ baseUrl, deniedBrowser, method, path, body }) {
+  const anonymousBrowser = createBrowser(baseUrl);
+  const unauthenticated = await anonymousBrowser(method, path, body);
+  expect(unauthenticated.status).toBe(401);
+
+  const forbidden = await deniedBrowser(method, path, body);
+  expect(forbidden.status).toBe(403);
+}

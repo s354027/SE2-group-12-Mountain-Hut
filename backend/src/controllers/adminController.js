@@ -12,7 +12,7 @@ export function createAdminController({ User }) {
       return res.status(400).json({ error: 'The specified role must be EMPLOYEE or WARDEN' });
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
     if (!emailRegex.test(email)) {
       return res.status(400).json({ error: 'Invalid email format' });
     }

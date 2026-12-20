@@ -47,6 +47,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await models.Menu.destroy({ where: {} });
   await models.Booking.destroy({ where: {} });
   await models.Slot.destroy({ where: {} });
   await models.DiningTable.destroy({ where: {} });
@@ -241,5 +242,110 @@ describe('POST /api/slots/copy-week - rollback (all or nothing)', () => {
     // the failure on OTHER_TARGET_WEEK must roll back the whole transaction.
     expect(await models.Slot.count({ where: { date: TARGET_WEEK } })).toBe(0);
     expect(await models.Slot.count({ where: { date: OTHER_TARGET_WEEK } })).toBe(1);
+  });
+});
+
+// MH-154: optionally copy the menus together with the slots
+describe('POST /api/slots/copy-week - menus', () => {
+  async function employeeUserId() {
+    const user = await models.User.findOne({ where: { email: 'employee.copy@test.it' } });
+    return user.id;
+  }
+
+  async function createMenuOn(slot, overrides = {}) {
+    return models.Menu.create({
+      slotId: slot.id,
+      managerId: await employeeUserId(),
+      description: '**Polenta** with mushrooms',
+      price: 18.5,
+      ...overrides
+    });
+  }
+
+  it('does not copy menus by default', async () => {
+    const sourceSlot = await createSourceWeekSlot();
+    await createMenuOn(sourceSlot);
+
+    const response = await employee('POST', '/api/slots/copy-week', copyBody([TARGET_WEEK]));
+
+    expect(response.status).toBe(201);
+    expect(response.data.weeks[0].copiedMenus).toBe(0);
+    const copiedSlot = await models.Slot.findOne({ where: { date: TARGET_WEEK } });
+    expect(await models.Menu.count({ where: { slotId: copiedSlot.id } })).toBe(0);
+  });
+
+  it('rejects a non-boolean copyMenus', async () => {
+    await createSourceWeekSlot();
+
+    const response = await employee('POST', '/api/slots/copy-week', { ...copyBody([TARGET_WEEK]), copyMenus: 'yes' });
+
+    expect(response.status).toBe(400);
+    expect(await models.Slot.count({ where: { date: TARGET_WEEK } })).toBe(0);
+  });
+
+  it('copies every menu of the source slots onto every target week', async () => {
+    const lunch = await createSourceWeekSlot();
+    const dinner = await createSourceWeekSlot({ startTime: '19:00', meal: 'DINNER' });
+    await createMenuOn(lunch);
+    await createMenuOn(lunch, { description: 'Kids menu', price: null });
+    await createMenuOn(dinner, { description: '- Soup\n- Stew', price: null });
+
+    const response = await employee('POST', '/api/slots/copy-week', {
+      ...copyBody([TARGET_WEEK, OTHER_TARGET_WEEK]),
+      copyMenus: true
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.data.weeks.map((w) => w.copiedMenus)).toEqual([3, 3]);
+
+    for (const week of [TARGET_WEEK, OTHER_TARGET_WEEK]) {
+      const slots = await models.Slot.findAll({
+        where: { date: week },
+        include: [{ model: models.Menu, as: 'menus' }],
+        order: [['startTime', 'ASC']]
+      });
+      expect(slots).toHaveLength(2);
+      expect(slots[0].menus.map((m) => m.description).sort()).toEqual(['**Polenta** with mushrooms', 'Kids menu']);
+      expect(slots[1].menus.map((m) => m.description)).toEqual(['- Soup\n- Stew']);
+      const polenta = slots[0].menus.find((m) => m.description.startsWith('**Polenta'));
+      expect(Number(polenta.price)).toBe(18.5);
+    }
+
+    // Source menus are untouched
+    expect(await models.Menu.count({ where: { slotId: [lunch.id, dinner.id] } })).toBe(3);
+  });
+
+  it('creates independent copies: editing a copied menu does not change the original', async () => {
+    const sourceSlot = await createSourceWeekSlot();
+    const original = await createMenuOn(sourceSlot);
+
+    await employee('POST', '/api/slots/copy-week', { ...copyBody([TARGET_WEEK]), copyMenus: true });
+
+    const copiedSlot = await models.Slot.findOne({ where: { date: TARGET_WEEK } });
+    const copy = await models.Menu.findOne({ where: { slotId: copiedSlot.id } });
+    expect(copy.id).not.toBe(original.id);
+
+    const update = await employee('PUT', `/api/menus/${copy.id}`, { description: 'Changed menu', price: 20 });
+    expect(update.status).toBe(200);
+
+    await original.reload();
+    await copy.reload();
+    expect(copy.description).toBe('Changed menu');
+    expect(original.description).toBe('**Polenta** with mushrooms');
+  });
+
+  it('replaces the menus of a replaced target week', async () => {
+    const sourceSlot = await createSourceWeekSlot();
+    await createMenuOn(sourceSlot);
+    const oldTargetSlot = await createSlotOn(TARGET_WEEK, { startTime: '13:00' });
+    await createMenuOn(oldTargetSlot, { description: 'Old menu' });
+
+    const response = await employee('POST', '/api/slots/copy-week', { ...copyBody([TARGET_WEEK]), copyMenus: true });
+
+    expect(response.status).toBe(201);
+    const descriptions = (await models.Menu.findAll({
+      include: [{ model: models.Slot, as: 'slot', where: { date: TARGET_WEEK } }]
+    })).map((m) => m.description);
+    expect(descriptions).toEqual(['**Polenta** with mushrooms']);
   });
 });

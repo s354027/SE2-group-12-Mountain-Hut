@@ -6,7 +6,8 @@ const { router } = vi.hoisted(() => ({
         use: vi.fn(),
         get: vi.fn(),
         post: vi.fn(),
-        patch: vi.fn()
+        patch: vi.fn(),
+        put: vi.fn()
     }
 }));
 
@@ -331,7 +332,9 @@ describe("Register a hike - access control", () => {
     // MH-20: POST /api/hikes registers a hike, GET /api/hikes/mine lists them.
     const hikerRoutes = [
         ["post", "/"],
-        ["get", "/mine"]
+        ["get", "/mine"],
+        // MH-23: provide or update the party until the hike starts
+        ["put", "/:id/party"]
     ];
 
     function findRoute(method, path) {
@@ -457,5 +460,117 @@ describe("Register a hike - access control", () => {
 
         expect(route).toHaveLength(4);
         expect(route[3]).toEqual(expect.any(Function));
+    });
+});
+
+// MH-156: hikers can cancel a hike that has not started yet
+describe("Cancel a hike - access control", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        createHikeRouter({ Hike: {}, User: {} });
+    });
+
+    function cancelRoute() {
+        return router.patch.mock.calls.find(([path]) => path === "/:id/cancel");
+    }
+
+    it("registers PATCH /:id/cancel after authentication", () => {
+        const routeIndex = router.patch.mock.calls.findIndex(([path]) => path === "/:id/cancel");
+        expect(routeIndex).toBeGreaterThanOrEqual(0);
+
+        const authIndex = router.use.mock.calls.findIndex(([middleware]) => middleware === requireAuth);
+        expect(router.use.mock.invocationCallOrder[authIndex])
+            .toBeLessThan(router.patch.mock.invocationCallOrder[routeIndex]);
+    });
+
+    it("requires a password change check and a handler", () => {
+        const route = cancelRoute();
+        expect(route).toHaveLength(4);
+        expect(route[2]).toBe(requirePasswordChanged);
+        expect(route[3]).toEqual(expect.any(Function));
+    });
+
+    it("allows hikers", () => {
+        const res = mockRes();
+        const next = vi.fn();
+        cancelRoute()[1]({ session: { user: { id: 1, role: "HIKER" } } }, res, next);
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(res.status).not.toHaveBeenCalled();
+    });
+
+    it.each(["EMPLOYEE", "WARDEN"])("denies %s", (role) => {
+        const res = mockRes();
+        const next = vi.fn();
+        cancelRoute()[1]({ session: { user: { id: 1, role } } }, res, next);
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(403);
+    });
+});
+
+// only the warden can access the emergency details of a hike
+describe("Access emergency details - access control", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        createHikeRouter({ Hike: {}, User: {}, HikePartyMember: {}, HikeAlert: {} });
+    });
+
+    function emergencyRoute() {
+        return router.get.mock.calls.find(([path]) => path === "/:id/emergency");
+    }
+
+    function runRoleMiddleware(role) {
+        const res = mockRes();
+        const next = vi.fn();
+        emergencyRoute()[1]({ session: { user: { id: 1, role } } }, res, next);
+        return { res, next };
+    }
+
+    it("registers GET /:id/emergency after authentication", () => {
+        const routeIndex = router.get.mock.calls.findIndex(([path]) => path === "/:id/emergency");
+        expect(routeIndex).toBeGreaterThanOrEqual(0);
+
+        const authIndex = router.use.mock.calls.findIndex(([middleware]) => middleware === requireAuth);
+        expect(authIndex).toBeGreaterThanOrEqual(0);
+        expect(router.use.mock.invocationCallOrder[authIndex])
+            .toBeLessThan(router.get.mock.invocationCallOrder[routeIndex]);
+    });
+
+    it("is made of a role check followed by the controller handler", () => {
+        const route = emergencyRoute();
+        expect(route).toHaveLength(3);
+        expect(route[1]).toEqual(expect.any(Function));
+        expect(route[2]).toEqual(expect.any(Function));
+        expect(route).not.toContain(requirePasswordChanged);
+    });
+
+    it("allows the warden", () => {
+        const { res, next } = runRoleMiddleware("WARDEN");
+
+        expect(next).toHaveBeenCalledTimes(1);
+        expect(res.status).not.toHaveBeenCalled();
+        expect(res.json).not.toHaveBeenCalled();
+    });
+
+    it.each(["EMPLOYEE", "HIKER"])("denies %s", (role) => {
+        const { res, next } = runRoleMiddleware(role);
+
+        expect(res.status).toHaveBeenCalledWith(403);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "Forbidden: Insufficient permissions"
+        });
+        expect(next).not.toHaveBeenCalled();
+    });
+
+    it("denies unauthenticated users", () => {
+        const res = mockRes();
+        const next = vi.fn();
+
+        requireAuth({}, res, next);
+
+        expect(res.status).toHaveBeenCalledWith(401);
+        expect(res.json).toHaveBeenCalledWith({
+            error: "Unauthorized: Authentication required"
+        });
+        expect(next).not.toHaveBeenCalled();
     });
 });

@@ -40,6 +40,55 @@ describe("BookingsList booking edit modal", () => {
     vi.clearAllMocks();
   });
 
+  it("shows party requirements with allergy and diet badges from the array", () => {
+    render(
+      <BookingsList
+        bookings={[
+          {
+            ...booking,
+            allergyDescription: "Legacy allergy value",
+            dietaryRequirements: [
+              { description: "Peanuts", allergies: true },
+              { description: "Vegetarian", allergies: false },
+            ],
+          },
+        ]}
+        onBookingUpdated={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Party requirements")).toBeInTheDocument();
+    expect(screen.getByText("Allergy")).toBeInTheDocument();
+    expect(screen.getByText("Diet")).toBeInTheDocument();
+    expect(screen.getByText("Peanuts")).toBeInTheDocument();
+    expect(screen.getByText("Vegetarian")).toBeInTheDocument();
+    expect(screen.queryByText("Legacy allergy value")).not.toBeInTheDocument();
+  });
+
+  it("shows the staff-updated badge when the booking was modified by staff (MH-198/MH-200)", () => {
+    render(
+      <BookingsList
+        bookings={[{ ...booking, modifiedByStaffAt: "2099-11-20T10:00:00.000Z" }]}
+        onBookingUpdated={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Updated by the hut on .*2099/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the staff-updated badge when the booking was not modified by staff", () => {
+    render(
+      <BookingsList
+        bookings={[{ ...booking, modifiedByStaffAt: null }]}
+        onBookingUpdated={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Updated by the hut/)).not.toBeInTheDocument();
+  });
+
   it("opens as a two-step modal and makes no requests for an unchanged booking", async () => {
     render(<BookingsList bookings={[booking]} onBookingUpdated={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Modify booking" }));
@@ -934,6 +983,40 @@ it("displays a fallback error when cancellation fails", async () => {
     expect(screen.getByRole("button", {
         name: "Confirm cancellation"
     })).toBeEnabled();
+  });
+
+  it("redirects to change password when the backend requires it (MH-210)", async () => {
+    const assign = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, assign },
+    });
+    const error = Object.assign(new Error("You must change your password"), {
+      code: "PASSWORD_CHANGE_REQUIRED",
+    });
+    api.patch.mockRejectedValueOnce(error);
+
+    render(
+        <BookingsList
+            bookings={[booking]}
+            onBookingUpdated={vi.fn()}
+        />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Modify booking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", {
+        name: "Remove requirement: Vegetarian"
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/change-password"));
+
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: originalLocation,
+    });
   });
 
   it.each(["", "invalid", "99:00:00"])(

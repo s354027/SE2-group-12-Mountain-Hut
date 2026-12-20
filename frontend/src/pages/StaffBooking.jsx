@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api/client.js";
 import HikerIdentityFields from "../components/HikerIdentityFields.jsx";
 import RequirementsList from "../components/RequirementsList.jsx";
@@ -103,8 +104,14 @@ export default function StaffBooking() {
 
   return (
     <section className="staff-booking-page">
+      <div className="staff-booking-back-container">
+        <Link className="btn back-button staff-booking-back-link" to="/staff/bookings">
+          <span aria-hidden="true">&larr;</span>
+          Back to bookings
+        </Link>
+      </div>
       <header className="staff-booking-header">
-        <span className="field-guide-kicker">STAFF / RESERVATIONS</span>
+        <span className="staff-booking-eyebrow">STAFF / RESERVATIONS / NEW</span>
         <h1>Reserve for a hiker</h1>
         <p>Create a reservation on behalf of a guest. Available to employees and wardens.</p>
       </header>

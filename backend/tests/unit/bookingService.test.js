@@ -68,7 +68,10 @@ import {
   createBookingByStaff,
   createBookingForHiker,
   getHikerBookings,
+  getStaffBookingsForSlot,
   modifyBookingForHiker,
+  modifyBookingByStaff,
+  reassignBookingTables,
   BookingError,
 } from "../../src/services/bookingService.js";
 
@@ -155,6 +158,7 @@ describe("getHikerBookings", () => {
           dietaryRequirements: [
             { description: "Vegetarian", allergies: false },
           ],
+          modifiedByStaffAt: "2099-11-22T13:45:00.000Z",
           slot: {
             id: 10,
             date: "2099-11-23",
@@ -189,6 +193,7 @@ describe("getHikerBookings", () => {
         allergyFlag: true,
         allergyDescription: "Peanuts",
         dietaryRequirements: [{ description: "Vegetarian", allergies: false }],
+        modifiedByStaffAt: "2099-11-22T13:45:00.000Z",
         slot: {
           id: 10,
           date: "2099-11-23",
@@ -1438,7 +1443,7 @@ describe("modifyBookingForHiker", () => {
         { allergies: true, description: "Vegetarian" },
       ],
       slot: targetSlot,
-      tables: [{ id: 5, tableNumber: 2, allocatedSeats: 3 }],
+      tables: [{ id: 5, tableNumber: 2, seats: 4, allocatedSeats: 3 }],
     });
 
     expect(booking.update).toHaveBeenCalledWith(
@@ -1463,6 +1468,565 @@ describe("modifyBookingForHiker", () => {
     expect(bulkCreate).toHaveBeenCalledWith(
       [{ bookingId: 21, tableId: 5, allocatedSeats: 3 }],
       expect.objectContaining({ validate: true }),
+    );
+  });
+});
+
+describe("getStaffBookingsForSlot", () => {
+  const openSlot = { id: 10, date: "2099-01-01", status: "OPEN" };
+
+  it.each([0, -1, 1.5, "not-an-id"])(
+    "rejects an invalid slotId (%#)",
+    async (slotId) => {
+      await expectBookingError(
+        getStaffBookingsForSlot({ slotId, date: "2099-01-01" }),
+        400,
+        "slotId must be a positive integer",
+      );
+
+      expect(findByPkSlot).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["", "not-a-date", "2099-13-40", undefined, null])(
+    "rejects an invalid date (%#)",
+    async (date) => {
+      await expectBookingError(
+        getStaffBookingsForSlot({ slotId: 10, date }),
+        400,
+        "A valid date in YYYY-MM-DD format is required",
+      );
+
+      expect(findByPkSlot).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects when the slot does not exist", async () => {
+    findByPkSlot.mockResolvedValue(null);
+
+    await expectBookingError(
+      getStaffBookingsForSlot({ slotId: 10, date: "2099-01-01" }),
+      404,
+      "Slot not found",
+    );
+
+    expect(findAllBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the slot's date does not match the requested date", async () => {
+    findByPkSlot.mockResolvedValue(openSlot);
+
+    await expectBookingError(
+      getStaffBookingsForSlot({ slotId: 10, date: "2099-02-02" }),
+      404,
+      "Slot not found",
+    );
+
+    expect(findAllBooking).not.toHaveBeenCalled();
+  });
+
+  it("lists only active bookings of the slot, mapped with hiker, tables and requirements", async () => {
+    findByPkSlot.mockResolvedValue(openSlot);
+    findAllBooking.mockResolvedValue([
+      {
+        toJSON: () => ({
+          id: 30,
+          numberOfPeople: 3,
+          allergyFlag: true,
+          allergyDescription: "Peanuts",
+          dietaryRequirements: [
+            { allergies: true, description: "Peanuts" },
+            { allergies: false, description: "Vegetarian" },
+          ],
+          hiker: {
+            id: 1,
+            firstName: "Ada",
+            lastName: "Lovelace",
+            email: "ada@example.com",
+            phone: "123",
+          },
+          tables: [
+            {
+              id: 4,
+              tableNumber: 4,
+              seats: 4,
+              BookingTable: { allocatedSeats: 2 },
+            },
+          ],
+        }),
+      },
+    ]);
+
+    await expect(
+      getStaffBookingsForSlot({ slotId: 10, date: "2099-01-01" }),
+    ).resolves.toEqual([
+      {
+        id: 30,
+        numberOfPeople: 3,
+        allergyFlag: true,
+        allergyDescription: "Peanuts",
+        dietaryRequirements: [
+          { allergies: true, description: "Peanuts" },
+          { allergies: false, description: "Vegetarian" },
+        ],
+        hiker: {
+          id: 1,
+          firstName: "Ada",
+          lastName: "Lovelace",
+          email: "ada@example.com",
+          phone: "123",
+        },
+        tables: [{ id: 4, tableNumber: 4, seats: 4, allocatedSeats: 2 }],
+      },
+    ]);
+
+    const query = findAllBooking.mock.calls[0][0];
+    expect(query.where).toEqual({
+      slotId: 10,
+      status: { [Op.in]: ["PENDING", "CONFIRMED"] },
+    });
+  });
+});
+
+describe("modifyBookingByStaff", () => {
+  const futureSlotForStaffModify = {
+    id: 10,
+    date: "2099-01-01",
+    startTime: "20:00:00",
+    status: "OPEN",
+    totalCapacity: 10,
+  };
+
+  function activeBooking(overrides = {}) {
+    return {
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 2,
+      status: "CONFIRMED",
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+      update: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  it("rejects an invalid booking ID", async () => {
+    await expectBookingError(
+      modifyBookingByStaff({ bookingId: 0 }),
+      400,
+      "Invalid booking ID",
+    );
+    expect(findByPkBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the booking does not exist", async () => {
+    findByPkBooking.mockResolvedValue(null);
+
+    await expectBookingError(
+      modifyBookingByStaff({ bookingId: 21 }),
+      404,
+      "Booking not found",
+    );
+  });
+
+  it("rejects when the booking is not active", async () => {
+    findByPkBooking.mockResolvedValue(activeBooking({ status: "CANCELLED" }));
+
+    await expectBookingError(
+      modifyBookingByStaff({ bookingId: 21 }),
+      409,
+      "Booking is not active",
+    );
+  });
+
+  it("rejects when the booking's slot no longer exists", async () => {
+    findByPkBooking.mockResolvedValue(activeBooking());
+    findByPkSlot.mockResolvedValue(null);
+
+    await expectBookingError(
+      modifyBookingByStaff({ bookingId: 21 }),
+      404,
+      "Slot not found",
+    );
+  });
+
+  it.each([
+    { slot: { ...futureSlotForStaffModify, date: "2030-06-10", startTime: "12:00:00" }, label: "the slot has already started" },
+    { slot: { ...futureSlotForStaffModify, date: "not-a-date" }, label: "the slot date is invalid" },
+  ])("rejects modifications when $label", async ({ slot }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2030-06-10T12:00:00"));
+
+    try {
+      findByPkBooking.mockResolvedValue(activeBooking());
+      findByPkSlot.mockResolvedValue(slot);
+
+      await expectBookingError(
+        modifyBookingByStaff({ bookingId: 21 }),
+        409,
+        "Slot has already started",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("updates allergy and dietary fields without touching the table allocation when the party size is unchanged", async () => {
+    const booking = activeBooking();
+    const updatedBooking = {
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 2,
+      status: "CONFIRMED",
+      allergyFlag: true,
+      allergyDescription: "Peanut allergy",
+      dietaryRequirements: [{ allergies: false, description: "Vegetarian" }],
+      slot: futureSlotForStaffModify,
+      tables: [],
+    };
+
+    findByPkBooking
+      .mockResolvedValueOnce(booking)
+      .mockResolvedValueOnce(updatedBooking);
+    findByPkSlot.mockResolvedValue(futureSlotForStaffModify);
+
+    await expect(
+      modifyBookingByStaff({
+        bookingId: 21,
+        allergyFlag: true,
+        allergyDescription: "  Peanut allergy  ",
+        dietaryRequirements: [{ allergies: false, description: "  Vegetarian  " }],
+      }),
+    ).resolves.toEqual({
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 2,
+      status: "CONFIRMED",
+      allergyFlag: true,
+      allergyDescription: "Peanut allergy",
+      dietaryRequirements: [{ allergies: false, description: "Vegetarian" }],
+      slot: futureSlotForStaffModify,
+      tables: [],
+    });
+
+    expect(findFreeTables).not.toHaveBeenCalled();
+    expect(booking.update).toHaveBeenCalledWith(
+      {
+        numberOfPeople: 2,
+        allergyFlag: true,
+        allergyDescription: "Peanut allergy",
+        dietaryRequirements: [{ allergies: false, description: "Vegetarian" }],
+        modifiedByStaffAt: expect.any(Date),
+      },
+      { transaction: expect.anything() },
+    );
+  });
+
+  it("re-allocates tables when the party size changes, excluding the booking's own seats", async () => {
+    const booking = activeBooking();
+    const table = { id: 5, tableNumber: 2, seats: 4 };
+    const allocatedTable = { ...table, allocatedSeats: 3 };
+    const updatedBooking = {
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+      slot: futureSlotForStaffModify,
+      tables: [{ ...table, BookingTable: { allocatedSeats: 3 } }],
+    };
+
+    findByPkBooking
+      .mockResolvedValueOnce(booking)
+      .mockResolvedValueOnce(updatedBooking);
+    findByPkSlot.mockResolvedValue(futureSlotForStaffModify);
+    sum.mockResolvedValue(4);
+    findFreeTables.mockResolvedValue([table]);
+    splitParty.mockReturnValue([allocatedTable]);
+
+    await expect(
+      modifyBookingByStaff({ bookingId: 21, numberOfPeople: 3 }),
+    ).resolves.toEqual({
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+      slot: futureSlotForStaffModify,
+      tables: [{ id: 5, tableNumber: 2, seats: 4, allocatedSeats: 3 }],
+    });
+
+    expect(findFreeTables).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({ excludeBookingId: 21 }),
+    );
+    expect(destroyBookingTables).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { bookingId: 21 } }),
+    );
+    expect(bulkCreate).toHaveBeenCalledWith(
+      [{ bookingId: 21, tableId: 5, allocatedSeats: 3 }],
+      expect.objectContaining({ validate: true }),
+    );
+  });
+
+  it("rejects when the slot has no remaining capacity for the larger party", async () => {
+    findByPkBooking.mockResolvedValue(activeBooking());
+    findByPkSlot.mockResolvedValue(futureSlotForStaffModify);
+    sum.mockResolvedValue(futureSlotForStaffModify.totalCapacity);
+
+    await expectBookingError(
+      modifyBookingByStaff({ bookingId: 21, numberOfPeople: 3 }),
+      409,
+      "Insufficient slot capacity",
+    );
+
+    expect(findFreeTables).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid party size", async () => {
+    findByPkBooking.mockResolvedValue(activeBooking());
+    findByPkSlot.mockResolvedValue(futureSlotForStaffModify);
+
+    await expectBookingError(
+      modifyBookingByStaff({ bookingId: 21, numberOfPeople: 0 }),
+      400,
+      "Invalid party size",
+    );
+  });
+});
+
+describe("reassignBookingTables", () => {
+  function activeBookingForReassign(overrides = {}) {
+    return {
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      update: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  const slotWithTables = {
+    id: 10,
+    tables: [
+      { id: 1, tableNumber: 1, seats: 4 },
+      { id: 2, tableNumber: 2, seats: 2 },
+    ],
+  };
+
+  it("rejects an invalid booking ID", async () => {
+    await expectBookingError(
+      reassignBookingTables({ bookingId: 0, tables: [{ tableId: 1, allocatedSeats: 3 }] }),
+      400,
+      "Invalid booking ID",
+    );
+    expect(findByPkBooking).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined, "At least one table must be assigned"],
+    [[], "At least one table must be assigned"],
+    [["not-an-object"], "Each table assignment must be an object"],
+    [[{ tableId: 0, allocatedSeats: 2 }], "Invalid table ID"],
+    [[{ tableId: 1, allocatedSeats: 0 }], "allocatedSeats must be a positive integer"],
+    [
+      [
+        { tableId: 1, allocatedSeats: 1 },
+        { tableId: 1, allocatedSeats: 1 },
+      ],
+      "Duplicate table in the allocation",
+    ],
+  ])("rejects an invalid tables payload (%#)", async (tables, message) => {
+    await expectBookingError(
+      reassignBookingTables({ bookingId: 21, tables }),
+      400,
+      message,
+    );
+    expect(findByPkBooking).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the booking does not exist", async () => {
+    findByPkBooking.mockResolvedValue(null);
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 1, allocatedSeats: 3 }],
+      }),
+      404,
+      "Booking not found",
+    );
+  });
+
+  it("rejects when the booking is not active", async () => {
+    findByPkBooking.mockResolvedValue(
+      activeBookingForReassign({ status: "CANCELLED" }),
+    );
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 1, allocatedSeats: 3 }],
+      }),
+      409,
+      "Booking is not active",
+    );
+  });
+
+  it("rejects when the allocated seats do not add up to the party size", async () => {
+    findByPkBooking.mockResolvedValue(activeBookingForReassign());
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 1, allocatedSeats: 2 }],
+      }),
+      400,
+      "Allocated seats must add up to the party size",
+    );
+    expect(findByPkSlot).not.toHaveBeenCalled();
+  });
+
+  it("rejects when the booking's slot no longer exists", async () => {
+    findByPkBooking.mockResolvedValue(activeBookingForReassign());
+    findByPkSlot.mockResolvedValue(null);
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 1, allocatedSeats: 3 }],
+      }),
+      404,
+      "Slot not found",
+    );
+  });
+
+  it("rejects a table that does not belong to the slot", async () => {
+    findByPkBooking.mockResolvedValue(activeBookingForReassign());
+    findByPkSlot.mockResolvedValue(slotWithTables);
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 99, allocatedSeats: 3 }],
+      }),
+      400,
+      "Table 99 does not belong to this slot",
+    );
+    expect(findFreeTables).not.toHaveBeenCalled();
+  });
+
+  it("rejects a table without enough free seats", async () => {
+    findByPkBooking.mockResolvedValue(activeBookingForReassign());
+    findByPkSlot.mockResolvedValue(slotWithTables);
+    findFreeTables.mockResolvedValue([{ id: 1, seats: 2 }]);
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 1, allocatedSeats: 3 }],
+      }),
+      409,
+      "Not enough free seats on table 1",
+    );
+    expect(destroyBookingTables).not.toHaveBeenCalled();
+  });
+
+  it("treats a table missing from findFreeTables as having zero free seats", async () => {
+    findByPkBooking.mockResolvedValue(activeBookingForReassign());
+    findByPkSlot.mockResolvedValue(slotWithTables);
+    findFreeTables.mockResolvedValue([]);
+
+    await expectBookingError(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [{ tableId: 1, allocatedSeats: 3 }],
+      }),
+      409,
+      "Not enough free seats on table 1",
+    );
+  });
+
+  it("saves the manual allocation and returns the updated booking", async () => {
+    const booking = activeBookingForReassign();
+    const updatedBooking = {
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+      slot: { id: 10 },
+      tables: [
+        { id: 1, tableNumber: 1, seats: 4, BookingTable: { allocatedSeats: 2 } },
+        { id: 2, tableNumber: 2, seats: 2, BookingTable: { allocatedSeats: 1 } },
+      ],
+    };
+
+    findByPkBooking
+      .mockResolvedValueOnce(booking)
+      .mockResolvedValueOnce(updatedBooking);
+    findByPkSlot.mockResolvedValue(slotWithTables);
+    findFreeTables.mockResolvedValue([
+      { id: 1, seats: 4 },
+      { id: 2, seats: 2 },
+    ]);
+
+    await expect(
+      reassignBookingTables({
+        bookingId: 21,
+        tables: [
+          { tableId: 1, allocatedSeats: 2 },
+          { tableId: 2, allocatedSeats: 1 },
+        ],
+      }),
+    ).resolves.toEqual({
+      id: 21,
+      hikerId: 7,
+      slotId: 10,
+      numberOfPeople: 3,
+      status: "CONFIRMED",
+      allergyFlag: false,
+      allergyDescription: null,
+      dietaryRequirements: [],
+      slot: { id: 10 },
+      tables: [
+        { id: 1, tableNumber: 1, seats: 4, allocatedSeats: 2 },
+        { id: 2, tableNumber: 2, seats: 2, allocatedSeats: 1 },
+      ],
+    });
+
+    expect(findFreeTables).toHaveBeenCalledWith(
+      10,
+      expect.objectContaining({ excludeBookingId: 21 }),
+    );
+    expect(destroyBookingTables).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { bookingId: 21 } }),
+    );
+    expect(bulkCreate).toHaveBeenCalledWith(
+      [
+        { bookingId: 21, tableId: 1, allocatedSeats: 2 },
+        { bookingId: 21, tableId: 2, allocatedSeats: 1 },
+      ],
+      expect.objectContaining({ validate: true }),
+    );
+    expect(booking.update).toHaveBeenCalledWith(
+      { modifiedByStaffAt: expect.any(Date) },
+      { transaction: expect.anything() },
     );
   });
 });

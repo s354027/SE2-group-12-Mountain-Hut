@@ -1,6 +1,8 @@
 // MH-96 (MH-09 Repeat a weekly schedule): copy the slots of a week onto other weeks.
 // A target week with an existing schedule is fully replaced (after confirmation),
 // unless it has reservations: in that case the backend refuses the whole copy.
+// Optionally copy the menus too. Each target slot gets its own
+// copy of the menu, which can be edited afterwards without changing the source week.
 import { useState } from 'react';
 import { api } from '../../api/client.js';
 import { addDays, dateKey, parseDateKey, startOfWeek } from './weekDates.js';
@@ -78,10 +80,12 @@ function Step({ number, title, children }) {
 export default function WeekCopyPanel({ slots, onCopied }) {
   const [sourceWeek, setSourceWeek] = useState('');
   const [targetWeeks, setTargetWeeks] = useState([]);
+  const [copyMenus, setCopyMenus] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [copying, setCopying] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  const [menusCopied, setMenusCopied] = useState(false);
 
   const slotsByWeek = countSlotsByWeek(slots);
   const sourceOptions = [...slotsByWeek.keys()].sort((a, b) => a.localeCompare(b));
@@ -102,6 +106,12 @@ export default function WeekCopyPanel({ slots, onCopied }) {
 
   function updateTargets(next) {
     setTargetWeeks(next);
+    setConfirming(false);
+    resetFeedback();
+  }
+
+  function toggleCopyMenus(event) {
+    setCopyMenus(event.target.checked);
     setConfirming(false);
     resetFeedback();
   }
@@ -133,8 +143,10 @@ export default function WeekCopyPanel({ slots, onCopied }) {
       const response = await api.post('/slots/copy-week', {
         sourceWeekStart: sourceWeek,
         targetWeekStarts: sortedTargets,
+        copyMenus,
       });
       setResult(response.weeks);
+      setMenusCopied(copyMenus);
       setTargetWeeks([]);
       await onCopied?.();
     } catch (err) {
@@ -156,7 +168,8 @@ export default function WeekCopyPanel({ slots, onCopied }) {
     const replaced = weeksToReplace.length > 0
       ? ` ${plural(weeksToReplace.length, 'week')} already ${weeksToReplace.length === 1 ? 'has' : 'have'} a schedule and will be replaced.`
       : '';
-    summary = `You are copying ${plural(sourceSlotCount, 'slot')} from ${weekLabel(sourceWeek)} to ${plural(targetWeeks.length, 'week')}.${replaced}`;
+    const withMenus = copyMenus ? ' with their menus' : '';
+    summary = `You are copying ${plural(sourceSlotCount, 'slot')}${withMenus} from ${weekLabel(sourceWeek)} to ${plural(targetWeeks.length, 'week')}.${replaced}`;
   }
 
   const canCopy = Boolean(sourceWeek) && targetWeeks.length > 0 && !copying;
@@ -171,6 +184,7 @@ export default function WeekCopyPanel({ slots, onCopied }) {
           <li>All the slots of the chosen week are copied to the same days of the target weeks.</li>
           <li>If a target week already has slots, its schedule is <strong>completely replaced</strong>.</li>
           <li>Weeks with reservations cannot be replaced.</li>
+          <li>Menus are copied only if you tick <strong>Also copy the menus</strong>; otherwise the new slots have no menu.</li>
         </ul>
       </div>
 
@@ -259,6 +273,23 @@ export default function WeekCopyPanel({ slots, onCopied }) {
           </Step>
 
           <Step number={3} title="Review and copy">
+            <div className="week-copy-menus">
+              <label htmlFor="week-copy-menus">
+                <input
+                  id="week-copy-menus"
+                  type="checkbox"
+                  checked={copyMenus}
+                  onChange={toggleCopyMenus}
+                  disabled={copying}
+                />
+                <span>Also copy the menus</span>
+              </label>
+              <p className="week-copy-hint">
+                Each slot in the target weeks gets its own copy of the menu: you can change it
+                afterwards in Menus section without affecting the original week.
+              </p>
+            </div>
+
             <p className="week-copy-summary" aria-live="polite">{summary}</p>
 
             {confirming ? (
@@ -307,10 +338,12 @@ export default function WeekCopyPanel({ slots, onCopied }) {
               <li key={week.weekStart}>
                 {weekLabel(week.weekStart)}: {plural(week.createdSlots.length, 'slot')} created
                 {week.replacedSlots > 0 && `, ${plural(week.replacedSlots, 'old slot')} replaced`}
+                {week.copiedMenus > 0 && `, ${plural(week.copiedMenus, 'menu')} copied`}
               </li>
             ))}
           </ul>
           <p>The new slots are now in the calendar above.</p>
+          {menusCopied && <p>You can edit the copied menus in the Menus page.</p>}
         </div>
       )}
     </section>

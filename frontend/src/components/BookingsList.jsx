@@ -36,10 +36,10 @@ function normalizeDate(value) {
 }
 
 function normalizeTime(value) {
-  const match = String(value ?? "").trim().match(/^(\d{1,2}):(\d{2})/);
-  return match
-    ? `${match[1].padStart(2, "0")}:${match[2]}`
-    : "";
+  const match = String(value ?? "")
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})/);
+  return match ? `${match[1].padStart(2, "0")}:${match[2]}` : "";
 }
 
 function formatErrorMessage(
@@ -48,14 +48,16 @@ function formatErrorMessage(
 ) {
   return String(message ?? fallback)
     .replace(/\bHiker already has a booking\b/gi, "You already have a booking")
-    .replace(/\bCannot modify another hiker booking\b/gi, "You cannot modify this booking")
-    .replace(/\bCannot cancel another hiker booking\b/gi, "You cannot cancel this booking")
+    .replace(
+      /\bCannot modify another hiker booking\b/gi,
+      "You cannot modify this booking",
+    )
+    .replace(
+      /\bCannot cancel another hiker booking\b/gi,
+      "You cannot cancel this booking",
+    )
     .replace(/\bHiker\b/g, "You")
     .replace(/\bhiker\b/g, "you");
-}
-
-function getDietaryText(requirements = []) {
-  return requirements.map((requirement) => requirement.description).join("\n");
 }
 
 function BookingEditModal({ booking, onClose, onBookingUpdated }) {
@@ -75,8 +77,7 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
   const [addingRequirement, setAddingRequirement] = useState(false);
   const [newRequirementDescription, setNewRequirementDescription] =
     useState("");
-  const [newRequirementIsAllergy, setNewRequirementIsAllergy] =
-    useState(false);
+  const [newRequirementIsAllergy, setNewRequirementIsAllergy] = useState(false);
   const [availability, setAvailability] = useState(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -92,7 +93,8 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
     dietaryRequirements.some((requirement, index) => {
       const originalRequirement = originalDietaryRequirements[index];
       return (
-        requirement.description.trim() !== originalRequirement.description.trim() ||
+        requirement.description.trim() !==
+          originalRequirement.description.trim() ||
         requirement.allergies !== originalRequirement.allergies
       );
     });
@@ -185,7 +187,8 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
         numberOfPeople: partySize,
         dietaryRequirements,
       });
-      const updatedSlot = updatedBooking.slot ??
+      const updatedSlot =
+        updatedBooking.slot ??
         (availability
           ? {
               id: availability.slotId,
@@ -214,8 +217,7 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
   const changedPartySize = partySize !== originalPartySize;
   const summaryChanged = selectedSlotChanged || changedPartySize;
   const changedDate =
-    selectedSlotChanged &&
-    normalizeDate(availability.date) !== originalDate;
+    selectedSlotChanged && normalizeDate(availability.date) !== originalDate;
   const changedTime =
     selectedSlotChanged &&
     normalizeTime(availability.startTime) !== originalStartTime;
@@ -286,8 +288,8 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
                     </>
                   ) : (
                     <>
-                      {formatDate(originalDate)} from {originalStartTime}{" "}
-                      · {originalPartySize} guests
+                      {formatDate(originalDate)} from {originalStartTime} ·{" "}
+                      {originalPartySize} guests
                     </>
                   )}
                 </p>
@@ -297,7 +299,10 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
             {step === 1 ? (
               <form onSubmit={goToRequirements}>
                 <div className="modal-body booking-edit-fields">
-                  <label className="form-label" htmlFor={`booking-date-${booking.id}`}>
+                  <label
+                    className="form-label"
+                    htmlFor={`booking-date-${booking.id}`}
+                  >
                     Date
                     <input
                       id={`booking-date-${booking.id}`}
@@ -308,7 +313,10 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
                       required
                     />
                   </label>
-                  <label className="form-label" htmlFor={`booking-time-${booking.id}`}>
+                  <label
+                    className="form-label"
+                    htmlFor={`booking-time-${booking.id}`}
+                  >
                     Start time
                     <input
                       id={`booking-time-${booking.id}`}
@@ -377,7 +385,8 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
                       />
                     ) : (
                       <p className="requirements-empty">
-                        Add any allergies or dietary requirements. Mark allergies to alert staff.
+                        Add any allergies or dietary requirements. Mark
+                        allergies to alert staff.
                       </p>
                     )}
                     {addingRequirement ? (
@@ -438,7 +447,10 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
                           className="btn booking-edit-add-requirement mt-3"
                           onClick={() => setAddingRequirement(true)}
                         >
-                          <span className="bi bi-plus-lg me-2" aria-hidden="true" />
+                          <span
+                            className="bi bi-plus-lg me-2"
+                            aria-hidden="true"
+                          />
                           Add requirement
                         </button>
                       </div>
@@ -479,13 +491,7 @@ function BookingEditModal({ booking, onClose, onBookingUpdated }) {
   );
 }
 
-function BookingCancelModal({
-  booking,
-  onClose,
-  onConfirm,
-  canceling,
-  error,
-}) {
+function BookingCancelModal({ booking, onClose, onConfirm, canceling, error }) {
   useEffect(() => {
     function handleKeyDown(event) {
       if (event.key === "Escape" && !canceling) onClose();
@@ -566,6 +572,11 @@ function BookingCard({ booking, hikerId, onBookingUpdated }) {
   const isActive = ["PENDING", "CONFIRMED"].includes(booking.status);
   const canEdit = isActive && !slotStartsWithinEditWindow(booking.slot);
   const canCancel = isActive;
+  const partyRequirements = Array.isArray(booking.dietaryRequirements)
+    ? booking.dietaryRequirements.filter(
+        (requirement) => requirement?.description,
+      )
+    : [];
 
   function closeCancelModal() {
     if (canceling) return;
@@ -595,11 +606,8 @@ function BookingCard({ booking, hikerId, onBookingUpdated }) {
   }
 
   return (
-    <article
-      className="hiker-booking-card"
-      data-status={booking.status}
-    >
-      <div className="hiker-booking-card-heading">
+    <article className="hiker-booking-card" data-status={booking.status}>
+      <header className="hiker-booking-card-heading">
         <div>
           <h2>{booking.slot?.meal || "Mountain hut booking"}</h2>
           <p>
@@ -607,13 +615,18 @@ function BookingCard({ booking, hikerId, onBookingUpdated }) {
             {formatTime(booking.slot?.startTime)}
           </p>
         </div>
-        <span
-          className="hiker-booking-status"
-          data-status={booking.status}
-        >
-          {booking.status}
-        </span>
-      </div>
+        <div className="hiker-booking-badges">
+          <span className="hiker-booking-status" data-status={booking.status}>
+            {booking.status}
+          </span>
+          {booking.modifiedByStaffAt && (
+            <span className="hiker-booking-modified-by-staff">
+              <i className="bi bi-info-circle" aria-hidden="true" />
+              Updated by the hut on {formatDate(booking.modifiedByStaffAt)}
+            </span>
+          )}
+        </div>
+      </header>
 
       <dl className="hiker-booking-details">
         <div>
@@ -635,16 +648,12 @@ function BookingCard({ booking, hikerId, onBookingUpdated }) {
             </dd>
           </div>
         )}
-        {booking.allergyFlag && (
+        {partyRequirements.length > 0 && (
           <div>
-            <dt>Allergy</dt>
-            <dd>{booking.allergyDescription}</dd>
-          </div>
-        )}
-        {booking.dietaryRequirements?.length > 0 && (
-          <div>
-            <dt>Dietary requirements</dt>
-            <dd>{getDietaryText(booking.dietaryRequirements).replace(/\n/g, ", ")}</dd>
+            <dt>Party requirements</dt>
+            <dd>
+              <RequirementsList partyRequirements={partyRequirements} />
+            </dd>
           </div>
         )}
       </dl>
@@ -701,7 +710,7 @@ function BookingCard({ booking, hikerId, onBookingUpdated }) {
 
 export default function BookingsList({ bookings, hikerId, onBookingUpdated }) {
   if (bookings.length === 0) {
-    return <p>You have no upcoming bookings.</p>;
+    return <p className="text-center">You have no upcoming bookings.</p>;
   }
 
   return (

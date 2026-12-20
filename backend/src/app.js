@@ -14,7 +14,7 @@ import menuRouter from './routes/menu.routes.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import publicRouter from './routes/public.routes.js';
-
+import { createHikeAlertRouter } from './routes/hikeAlert.routes.js';
 const app = express();
 
 app.disable('x-powered-by'); // Security: hide Express version
@@ -61,7 +61,8 @@ app.use('/api/admin', createAdminRouter(models));
 app.use('/api/availability', availabilityRouter);
 app.use('/api/bookings', bookingRouter);
 app.use('/api/hikers', createHikerRouter({ User: models.User, sequelize }));
-app.use('/api/hikes', createHikeRouter({ Hike: models.Hike, User: models.User, sequelize }));
+app.use('/api/hikes', createHikeRouter({ Hike: models.Hike, User: models.User, HikePartyMember: models.HikePartyMember, HikeAlert: models.HikeAlert, sequelize }));
+app.use('/api/hike-alerts', createHikeAlertRouter(models));
 app.use('/api/slots', createSlotRouter(models));
 app.use('/api/tables', createTableRouter(models));
 app.use('/api/menus', menuRouter);

@@ -2,6 +2,8 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { motion, MotionConfig } from 'motion/react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navHover } from '../motionPresets.js';
+import StaffAlertComponent from './StaffAlertComponent.jsx';
+import OverdueAlertPopup from './OverdueAlertPopup.jsx';
 
 const MotionNavLink = motion.create(NavLink);
 
@@ -10,7 +12,6 @@ export default function Layout() {
   const isStaff = user && ['EMPLOYEE', 'WARDEN'].includes(user.role);
   const isWarden = user?.role === 'WARDEN';
   const isHiker = user?.role === 'HIKER';
-  const isEmployee = user?.role === 'EMPLOYEE';
 
   return (
     <MotionConfig reducedMotion="user">
@@ -33,9 +34,10 @@ export default function Layout() {
           {isHiker && <MotionNavLink {...navHover} to="/hikes" end>My hikes</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/slots">Manage slots</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/menus">Menus</MotionNavLink>}
-          {isEmployee && <MotionNavLink {...navHover} to="/staff/bookings/new">Staff booking</MotionNavLink>}
-          {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/bookings">Bookings</MotionNavLink>}
+          {isStaff && <MotionNavLink {...navHover} to="/staff/occupancy">Occupancy</MotionNavLink>}
           {isStaff && <MotionNavLink {...navHover} to="/staff/hikes/active">Active hikes</MotionNavLink>}
+          {isWarden && <MotionNavLink {...navHover} to="/admin/staff/new">New staff</MotionNavLink>}
         </nav>
         <div className="nav-actions">
           {user ? (
@@ -52,6 +54,13 @@ export default function Layout() {
         </div>
       </motion.header>
       <main className="content" id="main-content"><Outlet /></main>
+      {isStaff && (
+        <StaffAlertComponent
+          renderAlert={({ alert, acknowledge }) => (
+            <OverdueAlertPopup key={alert.id} alert={alert} acknowledge={acknowledge} />
+          )}
+        />
+      )}
       <footer className="site-footer">
         <span>MOUNTAIN HUT <span aria-hidden="true">✳</span> A PLACE TO PAUSE</span>
         <span>MADE FOR THE MOUNTAINS</span>

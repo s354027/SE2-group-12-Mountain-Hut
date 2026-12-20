@@ -63,7 +63,159 @@ async function runBookingTransaction(callback) {
 }
 
 const ACTIVE_STATUSES = ["PENDING", "CONFIRMED"];
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+// Shared by every booking DTO that includes the tables assigned to it.
+function mapBookedTables(tables) {
+  return (tables ?? []).map((table) => ({
+    id: table.id,
+    tableNumber: table.tableNumber,
+    seats: table.seats,
+    allocatedSeats: table.BookingTable?.allocatedSeats,
+  }));
+}
+
+/**
+ * Checks a slot's remaining capacity against the active bookings it already
+ * has (MH-01), optionally ignoring one booking (the one being modified).
+ */
+async function assertSlotCapacity(
+  transaction,
+  { slot, numberOfPeople, excludeBookingId },
+) {
+  const { Booking } = models;
+
+  const where = {
+    slotId: slot.id,
+    status: { [Op.in]: ACTIVE_STATUSES },
+  };
+
+  if (Number.isSafeInteger(excludeBookingId)) {
+    where.id = { [Op.ne]: excludeBookingId };
+  }
+
+  const bookedSeats = await Booking.sum("numberOfPeople", {
+    where,
+    transaction,
+  });
+
+  const remainingCapacity = slot.totalCapacity - (bookedSeats ?? 0);
+
+  if (numberOfPeople > remainingCapacity) {
+    throw new BookingError(409, "Insufficient slot capacity");
+  }
+}
+
+/**
+ * Finds free tables for a slot and splits the party across them (MH-01),
+ * validating that the allocation covers every seat exactly.
+ */
+async function allocateTables(
+  transaction,
+  { slotId, numberOfPeople, excludeBookingId },
+) {
+  const freeTables = await findFreeTables(slotId, {
+    transaction,
+    excludeBookingId,
+  });
+
+  const allocatedTables = splitParty(numberOfPeople, freeTables);
+
+  if (!allocatedTables || allocatedTables.length === 0) {
+    throw new BookingError(409, "Not enough available table seats");
+  }
+
+  const allocatedSeats = allocatedTables.reduce(
+    (sum, table) => sum + table.allocatedSeats,
+    0,
+  );
+
+  if (
+    allocatedSeats !== numberOfPeople ||
+    allocatedTables.some(
+      (table) =>
+        !Number.isSafeInteger(table.allocatedSeats) || table.allocatedSeats < 1,
+    )
+  ) {
+    throw new Error("Invalid table allocation");
+  }
+
+  return allocatedTables;
+}
+
+/**
+ * Persists a table allocation for a booking, replacing any previous one
+ * when the booking already had tables assigned.
+ */
+async function saveBookingTables(
+  transaction,
+  bookingId,
+  allocatedTables,
+  { replace = false } = {},
+) {
+  const { BookingTable } = models;
+
+  if (replace) {
+    await BookingTable.destroy({ where: { bookingId }, transaction });
+  }
+
+  await BookingTable.bulkCreate(
+    allocatedTables.map((table) => ({
+      bookingId,
+      tableId: table.id,
+      allocatedSeats: table.allocatedSeats,
+    })),
+    { transaction, validate: true },
+  );
+}
+
+/**
+ * Reloads a booking with its slot and table allocation, shaped as the
+ * DTO returned by every booking-modification flow.
+ */
+async function loadBookingDto(transaction, bookingId) {
+  const { Booking, DiningTable, Slot } = models;
+
+  const booking = await Booking.findByPk(bookingId, {
+    include: [
+      {
+        model: Slot,
+        as: "slot",
+        attributes: [
+          "id",
+          "date",
+          "startTime",
+          "duration",
+          "meal",
+          "totalCapacity",
+          "status",
+        ],
+      },
+      {
+        model: DiningTable,
+        as: "tables",
+        through: {
+          attributes: ["allocatedSeats"],
+        },
+      },
+    ],
+    transaction,
+  });
+
+  return {
+    id: booking.id,
+    hikerId: booking.hikerId,
+    slotId: booking.slotId,
+    numberOfPeople: booking.numberOfPeople,
+    status: booking.status,
+    allergyFlag: booking.allergyFlag,
+    allergyDescription: booking.allergyDescription,
+    dietaryRequirements: booking.dietaryRequirements,
+    modifiedByStaffAt: booking.modifiedByStaffAt,
+    slot: booking.slot,
+    tables: mapBookedTables(booking.tables),
+  };
+}
 
 /**
  * Validates the booking details shared by every booking flow
@@ -181,7 +333,7 @@ async function allocateAndCreateBooking(
     dietaryRequirements,
   },
 ) {
-  const { Booking, BookingTable } = models;
+  const { Booking } = models;
   const slotId = slot.id;
 
   // 1. Verify that the hiker does not already have an active booking for this slot
@@ -201,46 +353,13 @@ async function allocateAndCreateBooking(
   }
 
   // 2. Verify overall slot capacity
-  const bookedSeats = await Booking.sum("numberOfPeople", {
-    where: {
-      slotId,
-      status: {
-        [Op.in]: ACTIVE_STATUSES,
-      },
-    },
-    transaction,
+  await assertSlotCapacity(transaction, { slot, numberOfPeople });
+
+  // 3-4. Retrieve available tables and calculate optimal table allocation
+  const allocatedTables = await allocateTables(transaction, {
+    slotId,
+    numberOfPeople,
   });
-
-  const remainingCapacity = slot.totalCapacity - (bookedSeats ?? 0);
-
-  if (numberOfPeople > remainingCapacity) {
-    throw new BookingError(409, "Insufficient slot capacity");
-  }
-
-  // 3. Retrieve available tables
-  const freeTables = await findFreeTables(slotId, { transaction });
-
-  // 4. Calculate optimal table allocation
-  const allocatedTables = splitParty(numberOfPeople, freeTables);
-
-  if (!allocatedTables || allocatedTables.length === 0) {
-    throw new BookingError(409, "Not enough available table seats");
-  }
-
-  const allocatedSeats = allocatedTables.reduce(
-    (sum, table) => sum + table.allocatedSeats,
-    0,
-  );
-
-  if (
-    allocatedSeats !== numberOfPeople ||
-    allocatedTables.some(
-      (table) =>
-        !Number.isSafeInteger(table.allocatedSeats) || table.allocatedSeats < 1,
-    )
-  ) {
-    throw new Error("Invalid table allocation");
-  }
 
   // 5. Create the booking
   const booking = await Booking.create(
@@ -257,17 +376,7 @@ async function allocateAndCreateBooking(
   );
 
   // 6. Save the allocated seats for each table
-  await BookingTable.bulkCreate(
-    allocatedTables.map((table) => ({
-      bookingId: booking.id,
-      tableId: table.id,
-      allocatedSeats: table.allocatedSeats,
-    })),
-    {
-      transaction,
-      validate: true,
-    },
-  );
+  await saveBookingTables(transaction, booking.id, allocatedTables);
 
   // 7. Return the created booking
   return {
@@ -608,7 +717,7 @@ export async function modifyBookingForHiker({
   allergyDescription,
   dietaryRequirements,
 }) {
-  const { Booking, BookingTable, DiningTable, Slot } = models;
+  const { Booking, Slot } = models;
   const normalizedHikerId = Number(hikerId);
 
   if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
@@ -723,74 +832,24 @@ export async function modifyBookingForHiker({
 
       // 6. Check slot capacity, ignoring the booking
       // currently being modified.
-      const bookedSeats = await Booking.sum("numberOfPeople", {
-        where: {
-          id: {
-            [Op.ne]: booking.id,
-          },
-          slotId: finalSlotId,
-          status: {
-            [Op.in]: ACTIVE_STATUSES,
-          },
-        },
-        transaction,
-      });
-
-      const remainingCapacity = targetSlot.totalCapacity - (bookedSeats ?? 0);
-
-      if (finalNumberOfPeople > remainingCapacity) {
-        throw new BookingError(409, "Insufficient slot capacity");
-      }
-
-      // 7. Find free tables while ignoring the old
-      // allocation of this booking.
-      const freeTables = await findFreeTables(finalSlotId, {
-        transaction,
+      await assertSlotCapacity(transaction, {
+        slot: targetSlot,
+        numberOfPeople: finalNumberOfPeople,
         excludeBookingId: booking.id,
       });
 
-      const allocatedTables = splitParty(finalNumberOfPeople, freeTables);
-
-      if (!allocatedTables || allocatedTables.length === 0) {
-        throw new BookingError(409, "Not enough available table seats");
-      }
-
-      const allocatedSeats = allocatedTables.reduce(
-        (sum, table) => sum + table.allocatedSeats,
-        0,
-      );
-
-      if (
-        allocatedSeats !== finalNumberOfPeople ||
-        allocatedTables.some(
-          (table) =>
-            !Number.isSafeInteger(table.allocatedSeats) ||
-            table.allocatedSeats < 1,
-        )
-      ) {
-        throw new Error("Invalid table allocation");
-      }
-
-      // 8. Remove the old allocation.
-      await BookingTable.destroy({
-        where: {
-          bookingId: booking.id,
-        },
-        transaction,
+      // 7-8. Find free tables while ignoring the old allocation of this
+      // booking, and calculate the new one.
+      const allocatedTables = await allocateTables(transaction, {
+        slotId: finalSlotId,
+        numberOfPeople: finalNumberOfPeople,
+        excludeBookingId: booking.id,
       });
 
-      // 9. Save the new allocation.
-      await BookingTable.bulkCreate(
-        allocatedTables.map((table) => ({
-          bookingId: booking.id,
-          tableId: table.id,
-          allocatedSeats: table.allocatedSeats,
-        })),
-        {
-          transaction,
-          validate: true,
-        },
-      );
+      // 9. Replace the old allocation with the new one.
+      await saveBookingTables(transaction, booking.id, allocatedTables, {
+        replace: true,
+      });
     }
 
     // 10. Update booking data
@@ -808,49 +867,262 @@ export async function modifyBookingForHiker({
     );
 
     // 11. Reload the final table assignment
-    const updatedBooking = await Booking.findByPk(booking.id, {
+    return loadBookingDto(transaction, booking.id);
+  });
+}
+
+/**
+ * Modifies a booking on behalf of staff (MH-13/MH-168): party size, allergy
+ * flag and dietary requirements can be changed, with table re-allocation via
+ * the MH-01 rules when the party size changes.
+ *
+ * Unlike modifyBookingForHiker, staff can modify any hiker's booking, the
+ * slot of the booking cannot be changed here, and the only time constraint
+ * is that the slot must not have started yet.
+ */
+export async function modifyBookingByStaff({
+  bookingId,
+  numberOfPeople,
+  allergyFlag,
+  allergyDescription,
+  dietaryRequirements,
+}) {
+  const { Booking, Slot } = models;
+
+  if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
+    throw new BookingError(400, "Invalid booking ID");
+  }
+
+  return runBookingTransaction(async (transaction) => {
+    // 1. Load the booking
+    const booking = await Booking.findByPk(bookingId, { transaction });
+
+    if (!booking) {
+      throw new BookingError(404, "Booking not found");
+    }
+
+    if (!ACTIVE_STATUSES.includes(booking.status)) {
+      throw new BookingError(409, "Booking is not active");
+    }
+
+    // 2. Staff cannot modify a reservation once its slot has started.
+    const slot = await Slot.findByPk(booking.slotId, { transaction });
+
+    if (!slot) {
+      throw new BookingError(404, "Slot not found");
+    }
+
+    const slotStart = getSlotStart(slot);
+
+    if (Number.isNaN(slotStart.getTime()) || Date.now() >= slotStart.getTime()) {
+      throw new BookingError(409, "Slot has already started");
+    }
+
+    // PATCH semantics: omitted fields keep their current value.
+    const finalNumberOfPeople =
+      numberOfPeople === undefined ? booking.numberOfPeople : numberOfPeople;
+
+    const finalAllergyFlag =
+      allergyFlag === undefined ? booking.allergyFlag : allergyFlag;
+
+    const finalAllergyDescription =
+      allergyDescription === undefined
+        ? booking.allergyDescription
+        : allergyDescription;
+
+    const finalDietaryRequirements =
+      dietaryRequirements === undefined
+        ? booking.dietaryRequirements
+        : dietaryRequirements;
+
+    // 3. Validate the final state of the booking
+    const cleanedDietaryRequirements = validateBookingDetails({
+      slotId: booking.slotId,
+      numberOfPeople: finalNumberOfPeople,
+      allergyFlag: finalAllergyFlag,
+      allergyDescription: finalAllergyDescription,
+      dietaryRequirements: finalDietaryRequirements,
+    });
+
+    // 4. Re-allocate tables only if the party size actually changed.
+    if (finalNumberOfPeople !== booking.numberOfPeople) {
+      await assertSlotCapacity(transaction, {
+        slot,
+        numberOfPeople: finalNumberOfPeople,
+        excludeBookingId: booking.id,
+      });
+
+      const allocatedTables = await allocateTables(transaction, {
+        slotId: booking.slotId,
+        numberOfPeople: finalNumberOfPeople,
+        excludeBookingId: booking.id,
+      });
+
+      await saveBookingTables(transaction, booking.id, allocatedTables, {
+        replace: true,
+      });
+    }
+
+    // 5. Update booking data
+    await booking.update(
+      {
+        numberOfPeople: finalNumberOfPeople,
+        allergyFlag: finalAllergyFlag,
+        allergyDescription: finalAllergyFlag
+          ? finalAllergyDescription.trim()
+          : null,
+        dietaryRequirements: cleanedDietaryRequirements,
+        modifiedByStaffAt: new Date(),
+      },
+      { transaction },
+    );
+
+    // 6. Reload the final table assignment
+    return loadBookingDto(transaction, booking.id);
+  });
+}
+
+/**
+ * Validates the body of a manual table reassignment: a non-empty list of
+ * distinct tables, each with a positive integer seat count.
+ */
+function validateManualTableAssignment(tables) {
+  if (!Array.isArray(tables) || tables.length === 0) {
+    throw new BookingError(400, "At least one table must be assigned");
+  }
+
+  const seenTableIds = new Set();
+
+  return tables.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new BookingError(400, "Each table assignment must be an object");
+    }
+
+    const tableId = Number(entry.tableId);
+    const allocatedSeats = Number(entry.allocatedSeats);
+
+    if (!Number.isSafeInteger(tableId) || tableId < 1) {
+      throw new BookingError(400, "Invalid table ID");
+    }
+
+    if (!Number.isSafeInteger(allocatedSeats) || allocatedSeats < 1) {
+      throw new BookingError(400, "allocatedSeats must be a positive integer");
+    }
+
+    if (seenTableIds.has(tableId)) {
+      throw new BookingError(400, "Duplicate table in the allocation");
+    }
+    seenTableIds.add(tableId);
+
+    return { tableId, allocatedSeats };
+  });
+}
+
+/**
+ * Manually reassigns the tables of a booking (MH-13/MH-172), overriding the
+ * automatic MH-01 split: staff picks exactly which table gets how many
+ * seats. The total must match the party size, every table must belong to
+ * the booking's slot, and each table must have enough free seats once the
+ * other active bookings of the slot are accounted for.
+ */
+export async function reassignBookingTables({ bookingId, tables }) {
+  const { Booking, Slot, DiningTable } = models;
+
+  if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
+    throw new BookingError(400, "Invalid booking ID");
+  }
+
+  const requestedTables = validateManualTableAssignment(tables);
+
+  return runBookingTransaction(async (transaction) => {
+    // 1. Load the booking
+    const booking = await Booking.findByPk(bookingId, { transaction });
+
+    if (!booking) {
+      throw new BookingError(404, "Booking not found");
+    }
+
+    if (!ACTIVE_STATUSES.includes(booking.status)) {
+      throw new BookingError(409, "Booking is not active");
+    }
+
+    // 2. The total allocated seats must equal the party size.
+    const totalAllocatedSeats = requestedTables.reduce(
+      (sum, table) => sum + table.allocatedSeats,
+      0,
+    );
+
+    if (totalAllocatedSeats !== booking.numberOfPeople) {
+      throw new BookingError(
+        400,
+        "Allocated seats must add up to the party size",
+      );
+    }
+
+    // 3. Every requested table must belong to the booking's slot.
+    const slot = await Slot.findByPk(booking.slotId, {
       include: [
-        {
-          model: Slot,
-          as: "slot",
-          attributes: [
-            "id",
-            "date",
-            "startTime",
-            "duration",
-            "meal",
-            "totalCapacity",
-            "status",
-          ],
-        },
         {
           model: DiningTable,
           as: "tables",
-          through: {
-            attributes: ["allocatedSeats"],
-          },
+          attributes: ["id", "tableNumber", "seats"],
+          through: { attributes: [] },
         },
       ],
       transaction,
     });
 
-    return {
-      id: updatedBooking.id,
-      hikerId: updatedBooking.hikerId,
-      slotId: updatedBooking.slotId,
-      numberOfPeople: updatedBooking.numberOfPeople,
-      status: updatedBooking.status,
-      allergyFlag: updatedBooking.allergyFlag,
-      allergyDescription: updatedBooking.allergyDescription,
-      dietaryRequirements: updatedBooking.dietaryRequirements,
-      slot: updatedBooking.slot,
+    if (!slot) {
+      throw new BookingError(404, "Slot not found");
+    }
 
-      tables: updatedBooking.tables.map((table) => ({
-        id: table.id,
-        tableNumber: table.tableNumber,
-        allocatedSeats: table.BookingTable.allocatedSeats,
+    const slotTablesById = new Map(slot.tables.map((table) => [table.id, table]));
+
+    for (const { tableId } of requestedTables) {
+      if (!slotTablesById.has(tableId)) {
+        throw new BookingError(400, `Table ${tableId} does not belong to this slot`);
+      }
+    }
+
+    // 4. Each table must have enough free seats, with the other active
+    // bookings of the slot accounted for (this booking's own current
+    // allocation is ignored, since it is being replaced).
+    const freeTables = await findFreeTables(booking.slotId, {
+      transaction,
+      excludeBookingId: booking.id,
+    });
+    const freeSeatsByTableId = new Map(
+      freeTables.map((table) => [table.id, table.seats]),
+    );
+
+    for (const { tableId, allocatedSeats } of requestedTables) {
+      const freeSeats = freeSeatsByTableId.get(tableId) ?? 0;
+
+      if (allocatedSeats > freeSeats) {
+        const table = slotTablesById.get(tableId);
+        throw new BookingError(
+          409,
+          `Not enough free seats on table ${table.tableNumber}`,
+        );
+      }
+    }
+
+    // 5. Replace the old allocation with the manually chosen one.
+    await saveBookingTables(
+      transaction,
+      booking.id,
+      requestedTables.map(({ tableId, allocatedSeats }) => ({
+        id: tableId,
+        allocatedSeats,
       })),
-    };
+      { replace: true },
+    );
+
+    // 6. Record that staff touched this booking (MH-198).
+    await booking.update({ modifiedByStaffAt: new Date() }, { transaction });
+
+    // 7. Reload the final table assignment
+    return loadBookingDto(transaction, booking.id);
   });
 }
 
@@ -924,6 +1196,7 @@ export async function getHikerBookings(id, { upcomingOnly = false } = {}) {
       allergyFlag: value.allergyFlag,
       allergyDescription: value.allergyDescription,
       dietaryRequirements: value.dietaryRequirements ?? [],
+      modifiedByStaffAt: value.modifiedByStaffAt,
       slot: value.slot
         ? {
             id: value.slot.id,
@@ -935,12 +1208,94 @@ export async function getHikerBookings(id, { upcomingOnly = false } = {}) {
             status: value.slot.status,
           }
         : null,
-      tables: (value.tables ?? []).map((table) => ({
-        id: table.id,
-        tableNumber: table.tableNumber,
-        seats: table.seats,
-        allocatedSeats: table.BookingTable?.allocatedSeats,
-      })),
+      tables: mapBookedTables(value.tables),
+    };
+  });
+}
+
+// Validates a calendar date in YYYY-MM-DD format.
+function isValidDate(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return false;
+  }
+
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+
+  return (
+    !Number.isNaN(parsedDate.getTime()) &&
+    parsedDate.toISOString().slice(0, 10) === date
+  );
+}
+
+/**
+ * Lists the active bookings of a slot for staff (MH-13/MH-15): the hiker,
+ * the party size, the assigned tables/seats and the dietary requirements,
+ * so an employee or warden can review, modify or cancel a reservation.
+ */
+export async function getStaffBookingsForSlot({ slotId, date }) {
+  const normalizedSlotId = Number(slotId);
+
+  if (!Number.isSafeInteger(normalizedSlotId) || normalizedSlotId < 1) {
+    throw new BookingError(400, "slotId must be a positive integer");
+  }
+
+  if (!isValidDate(date)) {
+    throw new BookingError(400, "A valid date in YYYY-MM-DD format is required");
+  }
+
+  const { Booking, Slot, User, DiningTable } = models;
+
+  const slot = await Slot.findByPk(normalizedSlotId);
+
+  if (!slot || slot.date !== date) {
+    throw new BookingError(404, "Slot not found");
+  }
+
+  const bookings = await Booking.findAll({
+    where: {
+      slotId: normalizedSlotId,
+      status: {
+        [Op.in]: ACTIVE_STATUSES,
+      },
+    },
+    include: [
+      {
+        model: User,
+        as: "hiker",
+        attributes: ["id", "firstName", "lastName", "email", "phone"],
+      },
+      {
+        model: DiningTable,
+        as: "tables",
+        attributes: ["id", "tableNumber", "seats"],
+        through: {
+          attributes: ["allocatedSeats"],
+        },
+      },
+    ],
+    order: [["id", "ASC"]],
+  });
+
+  return bookings.map((booking) => {
+    const value =
+      typeof booking.toJSON === "function" ? booking.toJSON() : { ...booking };
+
+    return {
+      id: value.id,
+      numberOfPeople: value.numberOfPeople,
+      allergyFlag: value.allergyFlag,
+      allergyDescription: value.allergyDescription,
+      dietaryRequirements: value.dietaryRequirements ?? [],
+      hiker: value.hiker
+        ? {
+            id: value.hiker.id,
+            firstName: value.hiker.firstName,
+            lastName: value.hiker.lastName,
+            email: value.hiker.email,
+            phone: value.hiker.phone,
+          }
+        : null,
+      tables: mapBookedTables(value.tables),
     };
   });
 }

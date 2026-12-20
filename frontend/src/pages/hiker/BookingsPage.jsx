@@ -61,7 +61,7 @@ export default function BookingsPage() {
       </motion.header>
       {loading ? (
         <div
-          className="hiker-bookings-loading d-flex justify-content-start"
+          className="hiker-bookings-loading d-flex justify-content-center"
           role="status"
           aria-label="Loading your bookings"
         >

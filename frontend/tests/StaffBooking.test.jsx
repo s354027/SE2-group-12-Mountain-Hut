@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import StaffBooking from "../src/pages/StaffBooking.jsx";
+
+function renderStaffBooking() {
+    return render(
+        <MemoryRouter>
+            <StaffBooking />
+        </MemoryRouter>,
+    );
+}
 
 function mockResponse(data, status = 200) {
     fetch.mockResolvedValueOnce({
@@ -58,7 +67,7 @@ function checkAvailability() {
 async function prepareAvailableBooking(overrides = {}) {
     mockResponse(availableResult(overrides));
 
-    render(<StaffBooking />);
+    renderStaffBooking();
 
     fillSearch();
     checkAvailability();
@@ -119,7 +128,7 @@ describe("StaffBooking", () => {
     // INITIAL RENDER
 
     it("renders the initial form with correct default values", () => {
-        render(<StaffBooking />);
+        renderStaffBooking();
 
         expect(screen.getByRole("heading", {
             name: "Reserve for a hiker"
@@ -190,7 +199,7 @@ describe("StaffBooking", () => {
         async (overrides) => {
             mockResponse(availableResult(overrides));
 
-            render(<StaffBooking />);
+            renderStaffBooking();
 
             fillSearch({
                 time: "19:00",
@@ -215,7 +224,7 @@ describe("StaffBooking", () => {
             available: false
         });
 
-        render(<StaffBooking />);
+        renderStaffBooking();
 
         fillSearch();
         checkAvailability();
@@ -265,7 +274,7 @@ describe("StaffBooking", () => {
             error: "Availability service unavailable"
         }, 500);
 
-        render(<StaffBooking />);
+        renderStaffBooking();
 
         checkAvailability();
 
@@ -288,7 +297,7 @@ describe("StaffBooking", () => {
     it("displays a fallback availability error", async () => {
         fetch.mockRejectedValueOnce({});
 
-        render(<StaffBooking />);
+        renderStaffBooking();
 
         checkAvailability();
 
@@ -303,7 +312,7 @@ describe("StaffBooking", () => {
             resolveRequest = resolve;
         }));
 
-        render(<StaffBooking />);
+        renderStaffBooking();
 
         checkAvailability();
 

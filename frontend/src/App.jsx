@@ -19,6 +19,8 @@ import ForgotPassword from "./pages/ForgotPassword.jsx";
 import ResetPassword from "./pages/ResetPassword.jsx";
 import ActiveHikes from "./pages/staff/ActiveHikes.jsx";
 import RegisterHike from "./pages/hiker/RegisterHike.jsx";
+import BookingsManager from "./pages/staff/BookingsManager.jsx";
+import Occupancy from "./pages/staff/Occupancy.jsx";
 
 // One route per page. Each person fills in "their" page (see README).
 export default function App() {
@@ -53,6 +55,8 @@ export default function App() {
           <Route path="/staff/menus" element={<StaffMenus />} />
           <Route path="/staff/bookings/new" element={<StaffBooking />} />
           <Route path="/staff/hikes/active" element={<ActiveHikes />} />
+          <Route path="/staff/bookings" element={<BookingsManager />} />
+          <Route path="/staff/occupancy" element={<Occupancy />} />
         </Route>
 
         {/* warden only */}

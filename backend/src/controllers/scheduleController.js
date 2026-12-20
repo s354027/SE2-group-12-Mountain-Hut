@@ -2,7 +2,7 @@
  * MH-95 (MH-09 Repeat a weekly schedule): endpoint to copy a weekly schedule.
  *
  * POST /api/slots/copy-week
- * Body: { sourceWeekStart: 'YYYY-MM-DD', targetWeekStarts: ['YYYY-MM-DD', ...] }
+ * Body: { sourceWeekStart: 'YYYY-MM-DD', targetWeekStarts: ['YYYY-MM-DD', ...], copyMenus?: boolean }
  * Every week is identified by its Monday.
  */
 import {
@@ -27,7 +27,7 @@ function validateRequest(body) {
     throw new ScheduleCopyError(400, 'Invalid request body');
   }
 
-  const { sourceWeekStart, targetWeekStarts } = body;
+  const { sourceWeekStart, targetWeekStarts, copyMenus = false } = body;
 
   validateWeekStart(sourceWeekStart, 'sourceWeekStart');
 
@@ -45,13 +45,20 @@ function validateRequest(body) {
     }
   }
 
-  return { sourceWeekStart, targetWeekStarts };
+  if (typeof copyMenus !== 'boolean') {
+    throw new ScheduleCopyError(400, 'copyMenus must be a boolean');
+  }
+
+  return { sourceWeekStart, targetWeekStarts, copyMenus };
 }
 
 export async function copyWeek(req, res) {
   try {
     const input = validateRequest(req.body);
-    const result = await copyWeekSchedule(input);
+    const result = await copyWeekSchedule({
+      ...input,
+      managerId: req.session?.user?.id
+    });
     return res.status(201).json(result);
   } catch (error) {
     if (error instanceof ScheduleCopyError) {

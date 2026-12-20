@@ -1,6 +1,7 @@
 import app from './app.js';
 import { verifyTransporter } from './services/emailService.js';
 import { sequelize } from './db/index.js';
+import { startOverdueHikeScheduler } from './services/overdueHikeScheduler.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1'; //for docker set: HOST=0.0.0.0 
@@ -19,6 +20,7 @@ async function startServer() {
             console.log(
                 `Server running at http://${HOST}:${PORT}`
             );
+            startOverdueHikeScheduler();
         });
 
     } catch (error) {
@@ -28,4 +30,7 @@ async function startServer() {
     }
 }
 
-await startServer();
+await startServer().catch((error) => {
+    console.error('Unexpected server startup error:', error);
+    process.exitCode = 1;
+});

@@ -180,3 +180,20 @@
   .hike-arrival-dialog-icon { flex-basis: 42px; height: 42px; }
   .hike-arrival-dialog-actions .btn { flex: 1 1 auto; }
 }
+
+/* MH-156: cancel a hike that has not started yet */
+.btn.hike-cancel-button {
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.hike-cancel-dialog-icon {
+  background: #fde5e5;
+  color: #8f1d1d;
+}
+
+.hike-cancel-dialog .btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

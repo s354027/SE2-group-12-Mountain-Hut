@@ -482,15 +482,19 @@ test("party requirements are shown in the hiker bookings list after confirmation
     ).toBeVisible();
 
     await expect(
-        page.getByText("Dietary requirements", { exact: true }),
+        page.getByText("Party requirements", { exact: true }),
     ).toBeVisible();
 
-    await expect(
-        page.getByText(
-            "Vegetarian menu, Peanut allergy",
-            { exact: true },
-        ),
-    ).toBeVisible();
+    const bookingCard = page.locator("article.hiker-booking-card");
+    await expect(bookingCard.locator("li.party-requirement")).toHaveCount(2);
+    await expect(bookingCard.locator(".requirement-description")).toHaveText([
+        "Vegetarian menu",
+        "Peanut allergy",
+    ]);
+    await expect(bookingCard.locator(".requirement-type-badge")).toHaveText([
+        "Diet",
+        "Allergy",
+    ]);
 });
 
 test("confirmed party requirements remain visible after page reload", async ({ page }) => {

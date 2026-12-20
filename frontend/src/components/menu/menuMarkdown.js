@@ -9,8 +9,8 @@ export function parseInline(text, nested = true) {
   function appendText(value) {
     if (!value) return;
     const last = segments[segments.length - 1];
-    if (last?.type === 'text') last.text += value;
-    else segments.push({ type: 'text', text: value });
+    if (last?.type === "text") last.text += value;
+    else segments.push({ type: "text", text: value });
   }
 
   while ((match = markers.exec(text)) !== null) {
@@ -36,8 +36,15 @@ export function parseInline(text, nested = true) {
 
     const content = text.slice(cursor, end.index);
     segments.push({
-      type: marker.length === 1 ? 'italic' : marker.length === 2 ? 'bold' : 'boldItalic',
-      children: nested ? parseInline(content, false) : [{ type: 'text', text: content }],
+      type:
+        marker.length === 1
+          ? "italic"
+          : marker.length === 2
+            ? "bold"
+            : "boldItalic",
+      children: nested
+        ? parseInline(content, false)
+        : [{ type: "text", text: content }],
     });
     cursor = closing.lastIndex;
     markers.lastIndex = cursor;
@@ -53,20 +60,24 @@ export function parseMenuMarkdown(text) {
 
   function flushParagraph() {
     if (paragraph.length) {
-      blocks.push({ type: 'paragraph', children: parseInline(paragraph.join('\n')) });
+      blocks.push({
+        type: "paragraph",
+        children: parseInline(paragraph.join("\n")),
+      });
       paragraph = [];
     }
   }
 
-  for (const line of String(text ?? '').split(/\r\n?|\n/)) {
+  for (const line of String(text ?? "").split(/\r\n?|\n/)) {
     if (!line.trim()) {
       flushParagraph();
       lists = [];
       continue;
     }
 
-    const item = /^( *)(?:-|\*)[ \t]+(.*)$/.exec(line);
-    if (!item) {
+    const item = /^( *)[-*][ \t]+/.exec(line);
+    const content = item ? line.slice(item[0].length) : "";
+    if (!item || /[\u2028\u2029]/.test(content)) {
       lists = [];
       paragraph.push(line);
       continue;
@@ -78,16 +89,16 @@ export function parseMenuMarkdown(text) {
     // the immediately preceding item, never directly to a <ul>.
     while (lists.length > 1 && depth < lists.at(-1).depth) lists.pop();
     if (!lists.length) {
-      const list = { type: 'list', items: [] };
+      const list = { type: "list", items: [] };
       blocks.push(list);
       lists.push({ depth, list });
     } else if (depth > lists.at(-1).depth) {
       const parent = lists.at(-1).list.items.at(-1);
-      const list = { type: 'list', items: [] };
+      const list = { type: "list", items: [] };
       parent.lists.push(list);
       lists.push({ depth, list });
     }
-    lists.at(-1).list.items.push({ children: parseInline(item[2]), lists: [] });
+    lists.at(-1).list.items.push({ children: parseInline(content), lists: [] });
   }
   flushParagraph();
   return blocks;

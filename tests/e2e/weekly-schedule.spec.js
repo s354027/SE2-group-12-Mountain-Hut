@@ -38,9 +38,12 @@ async function emptyDistantWeeks(page) {
     const today = new Date();
     const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     monday.setDate(monday.getDate() + ((8 - monday.getDay()) % 7));
-    return Array.from({ length: 6 }, (_, index) => {
+    // Each test uses two of these weeks and the E2E database keeps slots between
+    // tests, so there must be enough candidates for every test in this file.
+    // The panel lists only the next 12 weeks (offsets 0-11): stay inside them.
+    return Array.from({ length: 10 }, (_, index) => {
       const date = new Date(monday);
-      date.setDate(date.getDate() + (6 + index) * 7);
+      date.setDate(date.getDate() + (2 + index) * 7);
       return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'),
         String(date.getDate()).padStart(2, '0')].join('-');
     });
@@ -227,14 +230,14 @@ test('MH-102: a target week with an active reservation cannot be replaced', asyn
   // the server-side rejection even when the employee's view is stale.
   const hiker = await browser.newContext({ baseURL: new URL(page.url()).origin });
   try {
-    const login = await hiker.request.post('/api/auth/login', {
-      data: { email: 'hiker.demo@mountainhut.local', password: 'DemoHiker123' },
-    });
-    expect(login.status(), await login.text()).toBe(200);
-    const booking = await hiker.request.post('/api/bookings', {
-      data: { slotId: oldSlot.id, numberOfPeople: 1 },
-    });
-    expect(booking.status(), await booking.text()).toBe(201);
+      const login = await hiker.request.post('/api/auth/login', {
+        data: { email: 'hiker.demo@mountainhut.local', password: 'DemoHiker123' },
+      });
+      expect(login.status(), await login.text()).toBe(200);
+      const booking = await hiker.request.post('/api/bookings', {
+        data: { slotId: oldSlot.id, numberOfPeople: 1 },
+      });
+      expect(booking.status(), await booking.text()).toBe(201);
   } finally {
     await hiker.close();
   }
@@ -261,4 +264,130 @@ test('MH-102: a target week with an active reservation cannot be replaced', asyn
   const bookedTarget = await targetOption(page, schedule.targetWeek);
   await expect(bookedTarget).toContainText('Has bookings');
   await expect(bookedTarget.getByRole('checkbox')).toBeDisabled();
+});
+
+// MH-154: optionally copy the menus together with the slots.
+
+async function createMenu(page, slot, description, price) {
+  const response = await page.request.post('/api/menus', {
+    data: { slotId: slot.id, description, price },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return response.json();
+}
+
+async function menusForSlot(page, slotId) {
+  const response = await page.request.get(`/api/menus?slotId=${slotId}`);
+  expect(response.status(), await response.text()).toBe(200);
+  return response.json();
+}
+
+function menuDetails(menu) {
+  return { description: menu.description, price: menu.price === null ? null : Number(menu.price) };
+}
+
+// Target-week slots in the same order as the source slots (Tuesday lunch, Friday dinner).
+async function targetWeekSlots(page, targetWeek) {
+  const slots = slotsInWeek(await getSlots(page), targetWeek);
+  expect(slots.map(slot => slot.date)).toEqual([addDays(targetWeek, 1), addDays(targetWeek, 4)]);
+  return slots;
+}
+
+// The MH-154 tests delete everything they created (no bookings are involved),
+// so they reuse the same empty weeks instead of using up new ones.
+async function cleanupSchedule(page, { sourceWeek, targetWeek }) {
+  const slots = await getSlots(page);
+  for (const slot of [...slotsInWeek(slots, sourceWeek), ...slotsInWeek(slots, targetWeek)]) {
+    for (const menu of await menusForSlot(page, slot.id)) {
+      const response = await page.request.delete(`/api/menus/${menu.id}`);
+      expect(response.status(), await response.text()).toBe(204);
+    }
+    const response = await page.request.delete(`/api/slots/${slot.id}`);
+    expect(response.status(), await response.text()).toBe(204);
+  }
+}
+
+async function copyToTarget(page, schedule, { withMenus }) {
+  const panel = await openCopyPanel(page, schedule.sourceWeek);
+  const target = await targetOption(page, schedule.targetWeek);
+  await target.getByRole('checkbox').check();
+
+  const copyMenus = panel.getByRole('checkbox', { name: 'Also copy the menus', exact: true });
+  await expect(copyMenus).not.toBeChecked();
+  if (withMenus) {
+    await copyMenus.check();
+    await expect(panel.getByText(/You are copying 2 slots with their menus/)).toBeVisible();
+  }
+
+  const responsePromise = waitForCopy(page);
+  await panel.getByRole('button', { name: 'Copy to 1 week', exact: true }).click();
+  const response = await responsePromise;
+  expect(response.status(), await response.text()).toBe(201);
+  expect(response.request().postDataJSON().copyMenus).toBe(withMenus);
+  return panel;
+}
+
+test('MH-154: employee copies a schedule together with its menus', async ({ page }) => {
+  const schedule = await prepareSchedule(page);
+  try {
+    const [lunch, dinner] = schedule.sourceSlots;
+    const lunchMenus = [
+      await createMenu(page, lunch, '**Polenta** with mushrooms', 18.5),
+      await createMenu(page, lunch, '- Kids menu\n  - Pasta', null),
+    ];
+    const dinnerMenu = await createMenu(page, dinner, '*Venison stew*', 22);
+
+    const panel = await copyToTarget(page, schedule, { withMenus: true });
+    await expect(panel.getByRole('status')).toContainText('2 slots created, 3 menus copied');
+    await expect(panel.getByRole('status')).toContainText('You can edit the copied menus in the Menus page.');
+
+    // Slots are copied as before, and each copy has the same menus as its source slot.
+    await expectCopiedSchedule(page, schedule);
+    const [copiedLunch, copiedDinner] = await targetWeekSlots(page, schedule.targetWeek);
+    const copiedLunchMenus = await menusForSlot(page, copiedLunch.id);
+    const copiedDinnerMenus = await menusForSlot(page, copiedDinner.id);
+    const byDescription = (a, b) => a.description.localeCompare(b.description);
+    expect(copiedLunchMenus.map(menuDetails).sort(byDescription))
+      .toEqual(lunchMenus.map(menuDetails).sort(byDescription));
+    expect(copiedDinnerMenus.map(menuDetails)).toEqual([menuDetails(dinnerMenu)]);
+
+    // The copies are independent records: editing one leaves the source week untouched.
+    const sourceIds = [...lunchMenus, dinnerMenu].map(menu => menu.id);
+    [...copiedLunchMenus, ...copiedDinnerMenus].forEach(menu => expect(sourceIds).not.toContain(menu.id));
+    const copiedDinnerMenu = copiedDinnerMenus[0];
+    const update = await page.request.put(`/api/menus/${copiedDinnerMenu.id}`, {
+      data: { description: '*Venison stew* with polenta', price: 24 },
+    });
+    expect(update.status(), await update.text()).toBe(200);
+
+    expect((await menusForSlot(page, copiedDinner.id)).map(menuDetails))
+      .toEqual([{ description: '*Venison stew* with polenta', price: 24 }]);
+    expect((await menusForSlot(page, dinner.id)).map(menuDetails)).toEqual([menuDetails(dinnerMenu)]);
+    expect(await menusForSlot(page, lunch.id)).toHaveLength(2);
+  } finally {
+    await cleanupSchedule(page, schedule);
+  }
+});
+
+test('MH-154: without the option only the slots are copied', async ({ page }) => {
+  const schedule = await prepareSchedule(page);
+  try {
+    const [lunch, dinner] = schedule.sourceSlots;
+    await createMenu(page, lunch, '**Polenta** with mushrooms', 18.5);
+    await createMenu(page, dinner, '*Venison stew*', 22);
+
+    const panel = await copyToTarget(page, schedule, { withMenus: false });
+    await expect(panel.getByRole('status')).toContainText('2 slots created');
+    await expect(panel.getByRole('status')).not.toContainText('menus copied');
+
+    await expectCopiedSchedule(page, schedule);
+    for (const slot of await targetWeekSlots(page, schedule.targetWeek)) {
+      expect(await menusForSlot(page, slot.id)).toEqual([]);
+    }
+    // Source menus are not affected by the copy.
+    expect(await menusForSlot(page, lunch.id)).toHaveLength(1);
+    expect(await menusForSlot(page, dinner.id)).toHaveLength(1);
+  } finally {
+    await cleanupSchedule(page, schedule);
+  }
 });
