@@ -124,24 +124,38 @@ describe("getHikerBookings", () => {
     expect(slotInclude.required).toBeUndefined();
   });
 
-  it("only queries bookings whose slot date is later than today when requested", async () => {
-    const now = new Date();
-    const today = [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0"),
-    ].join("-");
-    findAllBooking.mockResolvedValue([]);
+  it("queries future bookings including later slots today", async () => {
+    vi.useFakeTimers();
 
-    await expect(getHikerBookings(7, { upcomingOnly: true })).resolves.toEqual(
-      [],
-    );
+    try {
+      vi.setSystemTime(new Date("2030-06-10T14:30:00"));
 
-    const query = findAllBooking.mock.calls[0][0];
-    const slotInclude = query.include.find((include) => include.as === "slot");
+      findAllBooking.mockResolvedValue([]);
 
-    expect(slotInclude.where).toEqual({ date: { [Op.gt]: today } });
-    expect(slotInclude.required).toBe(true);
+      await expect(
+        getHikerBookings(7, { upcomingOnly: true }),
+      ).resolves.toEqual([]);
+
+      const query = findAllBooking.mock.calls[0][0];
+
+      const slotInclude = query.include.find(
+        (include) => include.as === "slot",
+      );
+
+      expect(slotInclude.where).toEqual({
+        [Op.or]: [
+          { date: { [Op.gt]: "2030-06-10" } },
+          {
+            date: "2030-06-10",
+            startTime: { [Op.gt]: "14:30:00" },
+          },
+        ],
+      });
+
+      expect(slotInclude.required).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("maps Sequelize booking values and their associated slot and tables", async () => {

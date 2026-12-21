@@ -1156,10 +1156,16 @@ export async function getHikerBookings(id, { upcomingOnly = false } = {}) {
       String(now.getDate()).padStart(2, "0"),
     ].join("-");
 
+    const currentTime = now.toTimeString().slice(0, 8);
+
     slotInclude.where = {
-      date: {
-        [Op.gt]: today,
-      },
+      [Op.or]: [
+        { date: { [Op.gt]: today } },
+        {
+          date: today,
+          startTime: { [Op.gt]: currentTime },
+        },
+      ],
     };
     slotInclude.required = true;
   }

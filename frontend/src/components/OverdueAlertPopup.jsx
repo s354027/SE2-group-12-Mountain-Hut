@@ -12,7 +12,7 @@ function formatExpectedReturn(value) {
 }
 
 function formatOverdue(value, level, now) {
-  const expected = value ? new Date(value).getTime() : NaN;
+  const expected = value ? new Date(value).getTime() : Number.NaN;
   if (!Number.isFinite(expected)) {
     return Number.isFinite(level) ? `${level} hours` : 'Not available';
   }
